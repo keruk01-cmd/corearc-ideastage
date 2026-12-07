@@ -1,0 +1,25 @@
+name: IdeationCapture
+options:
+  bundleIdPrefix: com.thesystemlab.ideation
+  deploymentTarget:
+    iOS: '17.0'
+targets:
+  IdeationCapture:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Ideation Capture
+        NSCameraUsageDescription: 건축 모형의 3D 메시를 촬영합니다.
+        UIRequiredDeviceCapabilities: [arkit]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.thesystemlab.ideation.capture
+        SWIFT_VERSION: '5.0'
+        TARGETED_DEVICE_FAMILY: '2'
+        CODE_SIGN_STYLE: Automatic

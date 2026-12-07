@@ -1,0 +1,44 @@
+[
+  {
+    "kind": "box",
+    "errors": 0,
+    "warnings": 0,
+    "messages": []
+  },
+  {
+    "kind": "sphere",
+    "errors": 0,
+    "warnings": 0,
+    "messages": []
+  },
+  {
+    "kind": "cylinder",
+    "errors": 0,
+    "warnings": 0,
+    "messages": []
+  },
+  {
+    "kind": "cone",
+    "errors": 0,
+    "warnings": 0,
+    "messages": []
+  },
+  {
+    "kind": "extrude",
+    "errors": 0,
+    "warnings": 0,
+    "messages": []
+  },
+  {
+    "kind": "loft",
+    "errors": 0,
+    "warnings": 0,
+    "messages": []
+  },
+  {
+    "kind": "lathe",
+    "errors": 0,
+    "warnings": 0,
+    "messages": []
+  }
+]

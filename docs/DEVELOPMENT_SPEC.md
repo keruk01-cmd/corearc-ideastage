@@ -1,4 +1,19 @@
+최신 표시/입력: [ADR 008](ADR/008-view-surface-mouse-sketch.md) — Rhino 마우스, 표면 표시 안정화, 큰 스케치 썸네일과 우측 상단 삭제 X.
+
+최신 수정 흐름: [ADR 007](ADR/007-contextual-revision-focus.md) — 선택은 문맥 힌트, 개수·배치 요청은 전체 수정 가능. 추가·삭제 지원. 더블클릭 탐색, 스케치 썸네일, 음성은 텍스트만 표시.
+
+최신 결정: [ADR 006](ADR/006-login-composer-rhino-export.md) — 로그인 우선, 하단 입력, 자유 높이 2점투시, Rhino 8 메시 내보내기가 이전 UI/출력 결정보다 우선한다.
+
 # IDEATION STUDIO — 개발 명세서
+
+> 최신 UI 결정: 생성/수정을 구분하는 메뉴 없이 하나의 요청창에서 모델 유무로 처리한다.
+> 수치 입력 UI 및 GLB/스캔 가져오기는 제거한다. 메뉴 통합, ISO/투시/2점투시,
+> 면 카메라 정렬, 라이브 3D 위 스케치, 원거리 그리드 페이드를 적용한다.
+> [ADR 005](ADR/005-unified-model-workspace.md)가 과거 UI 요구보다 우선한다.
+
+> 2026-12-07 후속 사용자 결정: 제품 결과물은 무채색 3D 메시와 GLB이며 CAD/2D 도면이 아니다.
+> 신규 구현은 [ADR 003](ADR/003-mesh-first-ai.md)을 따른다. 아래 CAD 중심 내용은 최초 명세의
+> 보존 기록이며 새 메시 경로의 전제 조건이 아니다. 원래 Phase 00 Gate는 별도로 BLOCKED 유지.
 
 > AI Architectural Form Exploration SaaS  
 > 문서 버전: 0.1.0 / 작성일: 2026-12-07 / 상태: 개발 착수용 초안  

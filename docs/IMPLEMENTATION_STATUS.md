@@ -1,8 +1,97 @@
-# 구현 현황
+# 구현·검증 현황
 
-최종 정리: 2026-12-07. **실제 AI·고급 CAD Phase 00 Gate는 BLOCKED**.
-사용자 요청에 따라 기초 CAD 생성·수정과 설치형 PWA는 먼저 구현했다.
-전체 AI MVP 완료로 취급하지 않는다.
+최신 항목부터 기록합니다. 아래 과거 항목의 테스트 수·출력 형식·차단 상태는 해당 시점의 기록이며 최신 결정을 대체하지 않습니다. 현재 실행 안내는 루트 README 및 DEMO_THIS_WEEK.md를 참조합니다. 원래 Phase 00와 전체 AI MVP는 BLOCKED입니다.
+
+## 2026-12-08 표면 음영·Rhino 마우스·큰 스케치 카드
+
+[ADR 008](ADR/008-view-surface-mouse-sketch.md). 윤곽선 중첩 제거, crease normals, 동적 깊이 범위·coplanar offset. Rhino 우/중간 버튼 조작. 큰 썸네일+우측 상단 X, 중복 문구 제거. Node 39개 및 관련 브라우저 9개 시나리오 통과, 표면/썸네일 이미지 검토. 로컬 빌드 20261207152226048-8a9265. 원본 사용자 줄무늬 재현은 미확인; Rhino/iPad 수동 검증 미실시. 서버 재시작 없음. Phase 00/full AI MVP BLOCKED.
+
+## 2026-12-08 더블클릭·자연어 수정·스케치 썸네일
+
+[ADR 007](ADR/007-contextual-revision-focus.md): 개체 더블클릭 Zoom Selected/회전 중심, 빈 곳 더블클릭 이동, 선택 힌트와 전체 수정 범위 분리, 추가·삭제 수정, 스케치 썸네일, 음성 카드 제거. 로컬 빌드 20261207150657222-f99c94, Node 36개 및 관련 브라우저 11개 통과. 30→10 테스트는 fixture이며 실제 AI 재추론은 미실시. iPad 실기기/Rhino 수동 검증 미실시, Phase 00/full AI MVP BLOCKED. 로컬 서버 갱신, Sites 배포 없음.
+
+## 2026-12-07 후속 검증 — 로그인·하단 입력·Rhino 8
+
+[ADR 006](ADR/006-login-composer-rhino-export.md) 우선 적용. 최초 로그인, 하단 텍스트/음성/촬영/첨부/스케치, 로그인 완료 탭 자동 닫기, 설정 내부 업데이트 안내, 생성 진행/시간 표시 구현.
+2점투시는 자유 높이 카메라/타겟과 렌즈 시프트 보정; 피킹 일치 검증. 내보내기는 Rhino 8 .3dm 메시, mm Z-up, 파일 공유/다운로드 대체 경로.
+
+- 로컬 TypeScript/Vite/PWA 빌드 통과 (20261207145430821-b45801).
+- Node 32개 통과. Rhino 실제 라이브러리로 버전 80 재읽기, 객체/정점/면/단위 검증. 2점투시 수직선·타겟 투영·피킹 수학 검증.
+- 브라우저 15개 중 13개 최초 통과. 면 정렬 polar 제한과 스케치 중 업데이트 확인 버튼 회귀를 수정한 뒤 관련 앱/업데이트 8개 모두 재통과. Rhino 다운로드/공유 2개 포함, 공유 대상은 API test double이며 외부 전송 없음.
+- 로컬 인증 브라우저 5개 통과: 성공 콜백 자동 닫기, 로그인 이동, 조직 정책 도움말, 세션 만료와 초안 보존, 서버 실패 시 차단. 실제 로그인 완료 자체는 테스트 계정이 아닌 UI fixture로 검증.
+- 실제 로컬 공급자 메타데이터에서 Terra/Astra 요청 완료 확인. 이전 요청에는 단계별 시간 정보가 없어 속도 원인 단정 불가. 이번 변경 후 타이밍 기록 추가; 실제 복잡한 AI 형상 품질 검증은 미실시.
+- 실제 Rhino 8 앱 수동 열기, 카카오톡/Gmail/Drive 기기 공유, 실제 음성 인식/마이크/iPad/LiDAR 미검증.
+- 로컬 8789 서버만 갱신. 기존 Sites 배포와 공개 저장소 발행 없음. 서버 재시작으로 재로그인 필요.
+- 원래 Phase 00 및 전체 AI MVP gate는 BLOCKED 유지.
+
+## 이전 구현 기록
+
+## 최신 UI — 하나의 요청과 메뉴
+
+[ADR 005](ADR/005-unified-model-workspace.md). 생성/수정 입력 통합, 수치 UI 제거,
+통합 메뉴, ISO/투시/2점투시·면 정렬, 라이브 뷰 위 스케치, 그리드 페이드 구현.
+GLB 가져오기 및 샘플 선택 UI 제거, 내보내기 위 화살표 적용. 빈 작업에서 시작한다.
+로컬 빌드·Node 28개·브라우저 11개·로컬 로그인 2개 통과. 실제 AI 계정 추론은 미검증.
+기존 0.3.0 Sites는 갱신하지 않았고 현재 PC 로컬 시연판에 반영했다.
+
+## 2026-12-07 추가 — 로컬 ChatGPT 로그인 시연판
+
+[ADR 004](ADR/004-local-chatgpt-demo.md) · [이번 주 시연 절차](DEMO_THIS_WEEK.md).
+PC loopback 서버와 ChatGPT OAuth, 사용자 모델 목록, SSE 추론 경로를 구현했다.
+로그인 출처 오류 수정: HTML의 `no-referrer`가 폼 POST의 Origin을 null로 만드는 문제를
+브라우저 버튼 클릭으로 재현했다. 정적 페이지 정책을 `same-origin`으로 변경했고
+외부 출처 차단·콜백의 no-referrer는 유지했다. 실제 로그인 버튼의 OpenAI 인증 주소 이동
+회귀 테스트를 추가했다. 실제 계정 인증·추론 성공을 의미하지 않는다.
+Node 테스트 28개·로컬 브라우저 테스트 1개·빌드 통과. 실제 사용자 로그인과 생성은 대기 중이다.
+기존 비공개 사이트에는 새 로그인을 배포하지 않았다. 오픈소스 공개 후보를 별도로 준비하며
+기존 Git 이력·개인 키·Sites 설정은 공개하지 않는다. 전체 AI MVP/Phase 00은 BLOCKED 유지.
+
+
+최종 정리: 2026-12-07. 사용자 변경에 따라 결과물은 **3D 메시와 GLB**다.
+CAD는 신규 PWA 경로의 전제 조건이 아니다. 원래 CAD Phase 00 Gate와 전체 AI MVP는 계속 BLOCKED.
+
+## 0.3.0 메시·AI 경로
+
+배포 완료: [앱 열기](https://ideation-studio-pilot-k01.the-system-l-2135.chatgpt.site),
+빌드 `20261207132619002-a3bfe1`, 비공개 사용자 1명 유지.
+[배포 기록](TEST_REPORTS/mesh-030/deployment.json) · [검증 요약](TEST_REPORTS/mesh-030/summary.json) ·
+[GLB 규격](TEST_REPORTS/mesh-030/glb-validation.json).
+앱/서버 코드는 배포했으나 호스팅 API 키가 없어 AI 버튼의 실제 생성은 아직 사용할 수 없다.
+
+- 별도 Web Worker의 메시 생성: 기본 입체 4종, 닫힌 윤곽 돌출, 대응 단면 연결, 회전체.
+- 스케치·자연어·이미지·영상 첨부, 카메라 사진/영상 촬영, 영상 프레임 추출.
+- 서버 Responses API → JSON 계획 검증 → 브라우저 메시 생성/검증 → 원본 비교/적용.
+- 객체 ID·비선택 대상·이전 버전 보존, 원본 미디어/스케치/시점/이력의 IndexedDB 저장.
+- GLB 내보내기와 제한된 GLB/스캔 가져오기. 새 UI에서 3DM 내보내기 제거.
+- Sites Worker와 D1 호출 제한 구현. 초기 전체 20회, 동시 1회, 자동 재시도 없음.
+- Swift/ARKit LiDAR 촬영·메시 미리보기·GLB Files 내보내기 소스와 XcodeGen 정의 추가.
+
+### 실제 검증
+
+| 검사 | 결과 |
+|---|---|
+| Node 단위/API/GLB 규격 테스트 | 22 passed |
+| Chrome E2E | 15 passed, 약 1.1분 |
+| 7종 형상 GLB 독립 검사 | 오류 0, 경고 0 |
+| TypeScript·Vite·Worker build | 통과 |
+| 실제 OpenAI 키 인증·모델 목록 | HTTP 200, gpt-6.1-terra 접근 확인 |
+| 실제 생성 요청 | 2회 시도, credit_balance_exhausted / insufficient_quota로 실패 |
+| 실제 AI 생성·수정 품질 | BLOCKED: API 크레딧 충전 필요 |
+| 호스팅 OPENAI_API_KEY | 미등록: Sites가 지정한 OpenAI Developers 키 절차 대기 |
+| iPad Safari/Pencil·네이티브 빌드/서명/LiDAR | NOT_VERIFIED: Mac/Xcode·실기기 검증 필요 |
+
+E2E의 AI 응답은 명시적 fake_fixture이며 실제 AI 성공 증거가 아니다. 실제 메시 생성과
+GLB 저장, 선택 수정, 실패 보존, 영상 추출, 카메라 권한 거부, 오프라인 수치 생성,
+업데이트 보류/복원을 검사했다. 영상 참고 해석은 정밀 스캔 복원이 아니다.
+테스트 영상은 회색 블록을 렌더한 자체 제작 VP9 파일이다.
+현재 스캔 가져오기는 텍스처·외부 자산·압축·애니메이션 없는 삼각형 GLB에 한정한다.
+보이는 범위/인덱스/법선 검사는 전체 표면의 기하학적 정확도 또는 닫힌 솔리드 보장이 아니다.
+
+설계: [ADR 003](ADR/003-mesh-first-ai.md). 촬영 앱: [capture README](../apps/capture/README.md).
+
+## 이전 0.2.0 기록
+
+아래는 CAD 중심 초기 POC 및 이전 배포의 보존 기록이다. 신규 경로는 위 0.3.0 설명을 따른다.
 
 ## 현재 배포
 
@@ -59,7 +148,7 @@ rhino3dm 8.17.0 WASM을 자체 호스팅하고 매 작업을 별도 Web Worker�
 | 선택 대상 격리 수정 E2E | 1 passed, 5.8s | [targeted-revision-test.json](TEST_REPORTS/pwa-preview/targeted-revision-test.json) |
 | 업데이트 정책 | 6 passed | `apps/web/tests/update.test.mjs` 실행 |
 | 브라우저 CAD 독립 검사 | 통과 | [browser-cad.json](TEST_REPORTS/pwa-preview/browser-cad.json) |
-| 배포 자산 HTTP/무결성 | 28개, 실패 0 | [hosted-assets.json](TEST_REPORTS/pwa-preview/hosted-assets.json) |
+| 배포 자산 HTTP/무결성 | 28개, 실패 0 | [hosted-assets-020.json](TEST_REPORTS/pwa-preview/hosted-assets-020.json) |
 | Python | 42 passed, 6 skipped | [pytest.xml](TEST_REPORTS/pytest.xml) |
 | 기존 fixture GLB 규격 | 4개, 오류 0·경고 0 | [glb-validator.json](TEST_REPORTS/glb-validator.json) |
 | 로컬 fixture | F01/F02/F04/F08 성공 | [phase00-fixtures.json](TEST_REPORTS/phase00-fixtures.json) |

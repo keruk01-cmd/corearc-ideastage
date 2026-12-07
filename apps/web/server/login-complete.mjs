@@ -1,0 +1,5 @@
+import {randomBytes} from 'node:crypto';
+export function loginCompletePage(origin){
+ const nonce=randomBytes(18).toString('base64');
+ return {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'`},body:`<!doctype html><html lang="ko"><meta charset="utf-8"><title>ChatGPT 연결 완료</title><style nonce="${nonce}">body{font:16px system-ui;padding:32px;color:#324a38;background:#f2f4ef}button{padding:10px 18px}</style><p>ChatGPT 연결 완료. 작업 화면으로 돌아갑니다.</p><button id="close">창 닫기</button><p id="fallback" hidden>브라우저가 자동 닫기를 제한했습니다. 이 탭을 닫고 원래 작업 화면으로 돌아가세요.</p><script nonce="${nonce}">history.replaceState(null,'','/auth/complete');if(window.opener){window.opener.postMessage({type:'ideation-login-complete'},${JSON.stringify(origin)});window.opener.focus();}document.getElementById('close').onclick=()=>window.close();window.close();setTimeout(()=>document.getElementById('fallback').hidden=false,500);</script></html>`};
+}

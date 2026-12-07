@@ -1,84 +1,99 @@
 import {useEffect,useRef,useState} from 'react';
-import {Plus,Layers3,Pencil,Ruler,Download,X,Hand,Undo2,Redo2,Maximize,Settings2,History,Check,Box,Camera} from 'lucide-react';
+import {Menu,Focus,Layers3,Pencil,Ruler,Upload,X,Hand,Undo2,Redo2,Maximize,Settings2,History,Check,Box,Camera} from 'lucide-react';
 import Viewer from './Viewer';
+import ModelExport from './ModelExport';
 import Markup from './Markup';
 import Install,{isIPad,isStandalone} from './Install';
 import {readNote,writeNote,listVersions,publishVersion} from './storage';
 import {useUpdates} from './useUpdates';
-import {generate,versionSample} from './design';
-import type {CreateSpec,ChangeSpec,ModelVersion,ModelObject} from './design';
+import {versionSample} from './design';
+import {meshJob,importGLB} from './mesh';
+import AIComposer from './AIComposer';
+import {readModelResponse} from './model-response';
+import ChatGPTConnection from './ChatGPTConnection';
+import type {AIInput} from './AIComposer';
+import type {ModelVersion,ModelObject} from './design';
 import type {Sample,Stroke,Note,ViewerHandle,ViewMode} from './types';
 import './studio.css';
 const empty=():Note=>({text:'',strokes:[],updatedAt:''});
-type Panel='create'|'library'|'revise'|'history'|'export'|'settings'|null;
-const panelNames={create:'새 모델',library:'라이브러리',revise:'모델 수정',history:'버전 이력',export:'내보내기',settings:'설정'};
-const modes:{value:ViewMode;label:string}[]=[{value:'iso',label:'ISO'},{value:'perspective',label:'투시'},{value:'top',label:'평면'},{value:'front',label:'정면'}];
-function Frozen({note,children}:{note:Note;children:React.ReactNode}){const ref=useRef<HTMLDivElement>(null);const [size,setSize]=useState({width:0,height:0});useEffect(()=>{const observer=new ResizeObserver(entries=>{const r=entries[0].contentRect,a=note.aspect||1.5,w=Math.min(r.width,r.height*a);setSize({width:w,height:w/a});});observer.observe(ref.current!);return()=>observer.disconnect();},[note.aspect]);return <div className="frozen-overlay" ref={ref}><div className="frozen-frame" style={size}>{note.snapshot&&<img src={note.snapshot} alt="수정ス케치 기준 시점"/>}{children}</div></div>;}
-function Numeric({label,value,onChange,step=1}:{label:string;value:number;onChange:(v:number)=>void;step?:number}){return <label className="field">{label}<input aria-label={label} type="number" value={Number.isNaN(value)?'':value} onChange={e=>onChange(e.target.value===''?NaN:Number(e.target.value))} step={step}/></label>;}
+type Panel='library'|'history'|'export'|'settings'|null;
+const panelNames={library:'라이브러리',history:'버전 이력',export:'내보내기',settings:'설정'};
+const modes:{value:ViewMode;label:string}[]=[{value:'iso',label:'ISO'},{value:'perspective',label:'투시'},{value:'two-point',label:'2점투시'}];
 export default function App(){
- const [samples,setSamples]=useState<Sample[]>([]),[versions,setVersions]=useState<ModelVersion[]>([]),[selected,setSelected]=useState('F02-rotated-masses');
+ const [samples,setSamples]=useState<Sample[]>([]),[versions,setVersions]=useState<ModelVersion[]>([]),[selected,setSelected]=useState('');
  const [panel,setPanel]=useState<Panel>(null),[install,setInstall]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState('');
+ const [menu,setMenu]=useState(false),[aligning,setAligning]=useState(false);
  const [mode,setMode]=useState<ViewMode>('iso'),[grid,setGrid]=useState(true),[human,setHuman]=useState(false),[wire,setWire]=useState(false),[marking,setMarking]=useState(false),[measuring,setMeasuring]=useState(false);
  const [note,setNote]=useState<Note>(empty),[noteLoading,setNoteLoading]=useState(true),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false),[busy,setBusy]=useState(false),[redo,setRedo]=useState<Stroke[]>([]);
- const [title,setTitle]=useState('새 아이디어'),[spec,setSpec]=useState<CreateSpec>({width:12000,depth:10000,height:4000,count:3,angle:15});
- const [change,setChange]=useState<ChangeSpec>({operation:'height',value:6000,target:'all'}),[objects,setObjects]=useState<ModelObject[]>([]);
+ const [target,setTarget]=useState('all'),[objects,setObjects]=useState<ModelObject[]>([]);
  const [candidate,setCandidate]=useState<ModelVersion|null>(null),[compare,setCompare]=useState(false),[newSample,setNewSample]=useState<Sample|null>(null),[candidateSample,setCandidateSample]=useState<Sample|null>(null);
  const viewer=useRef<ViewerHandle>(null),viewport=useRef<HTMLDivElement>(null);const currentVersion=versions.find(v=>v.id===selected);const sourceSample=currentVersion?newSample:samples.find(s=>s.id===selected);const displayed=candidate&&!compare?candidateSample:sourceSample;
- const update=useUpdates(dirty||marking||!!candidate||panel==='create'||panel==='revise',busy||saving);
+ const [inputDirty,setInputDirty]=useState(false);
+ const [mediaBusy,setMediaBusy]=useState(false),[workLabel,setWorkLabel]=useState('3D 모델 준비 중…');
+ const [elapsed,setElapsed]=useState(0);useEffect(()=>{if(!busy){setElapsed(0);return;}const start=Date.now(),timer=setInterval(()=>setElapsed(Math.floor((Date.now()-start)/1000)),1000);return()=>clearInterval(timer);},[busy]);
+ const update=useUpdates(dirty||marking||!!candidate||inputDirty,busy||saving||mediaBusy);
  useEffect(()=>{fetch('/samples.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(setSamples).catch(()=>setError('라이브러리를 불러오지 못했습니다.'));listVersions().then(v=>{setVersions(v);const last=localStorage.getItem('ideation-last-model');if(last&&v.some(x=>x.id===last))setSelected(last);}).catch(()=>setError('이 기기의 작업을 읽지 못했습니다.'));if(isIPad()&&!isStandalone()&&!sessionStorage.getItem('installation-intro-dismissed'))setInstall(true);},[]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
  useEffect(()=>{if(!currentVersion){setNewSample(null);return;}const s=versionSample(currentVersion);setNewSample(s);return()=>{URL.revokeObjectURL(s.glb);URL.revokeObjectURL(s.cad);};},[currentVersion]);
  useEffect(()=>{if(!candidate){setCandidateSample(null);return;}const s=versionSample(candidate);setCandidateSample(s);return()=>{URL.revokeObjectURL(s.glb);URL.revokeObjectURL(s.cad);};},[candidate]);
- useEffect(()=>{let stale=false;setNoteLoading(true);setDirty(false);setChange(c=>({...c,target:'all'}));readNote(selected).then(n=>{if(!stale)setNote(n||empty());}).catch(()=>{if(!stale){setNote(empty());setError('수정 초안을 읽지 못했습니다.');}}).finally(()=>{if(!stale)setNoteLoading(false);});if(currentVersion)setObjects(currentVersion.objects);else if(sourceSample)fetch(sourceSample.manifest).then(r=>r.json()).then(m=>{if(!stale)setObjects(m.objects.map((o:any,i:number)=>({id:o.object_id,name:`매스 ${i+1}`,bounds:o.bounds_mm})));}).catch(()=>{if(!stale)setError('모델 정보를 불러오지 못했습니다.');});return()=>{stale=true;};},[selected,sourceSample?.manifest]);
+ useEffect(()=>{let stale=false;setNoteLoading(true);setDirty(false);setTarget('all');if(!selected){setObjects([]);setReady(false);}readNote(selected).then(n=>{if(!stale)setNote(n||empty());}).catch(()=>{if(!stale){setNote(empty());setError('수정 초안을 읽지 못했습니다.');}}).finally(()=>{if(!stale)setNoteLoading(false);});if(currentVersion)setObjects(currentVersion.objects);else if(sourceSample)fetch(sourceSample.manifest).then(r=>r.json()).then(m=>{if(!stale)setObjects(m.objects.map((o:any,i:number)=>({id:o.object_id,name:`매스 ${i+1}`,bounds:o.bounds_mm})));}).catch(()=>{if(!stale)setError('모델 정보를 불러오지 못했습니다.');});return()=>{stale=true;};},[selected,sourceSample?.manifest]);
  useEffect(()=>{if(!dirty||noteLoading)return;let alive=true;const t=setTimeout(()=>{setSaving(true);writeNote(selected,{...note,updatedAt:new Date().toISOString()}).then(()=>{if(alive)setDirty(false);}).catch(()=>{if(alive)setError('수정 초안 보관에 실패했습니다. 저장 공간을 확인해 주세요.');}).finally(()=>setSaving(false));},700);return()=>{alive=false;clearTimeout(t);};},[note,selected,dirty,noteLoading]);
  useEffect(()=>{const f=(e:BeforeUnloadEvent)=>{if(dirty||busy||candidate){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',f);return()=>window.removeEventListener('beforeunload',f);},[dirty,busy,candidate]);
  const edit=(v:Partial<Note>)=>{setNote(n=>({...n,...v}));setDirty(true);};
- const open=(p:Panel)=>{if(busy||candidate)return;setError('');setPanel(panel===p?null:p);};
- const choose=async(id:string)=>{if(busy||candidate)return;try{if(dirty)await writeNote(selected,note);setSelected(id);localStorage.setItem('ideation-last-model',id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
- const startMarkup=()=>{if(!ready||noteLoading||candidate)return;setMeasuring(false);setPanel(null);if(!note.snapshot){const rect=viewport.current!.getBoundingClientRect();edit({snapshot:viewer.current?.capture(),camera:viewer.current?.camera(),aspect:rect.width/rect.height});}setMarking(true);};
- const produce=async(type:'create'|'revise')=>{if(busy||candidate)return;setBusy(true);setError('');try{
-  if(type==='revise'&&!sourceSample)throw Error('수정할 모델이 없습니다.');
-  let cad=currentVersion?.cad;if(type==='revise'&&!cad){const response=await fetch(sourceSample!.cad);if(!response.ok)throw Error('원본 CAD를 불러오지 못했습니다.');cad=new Uint8Array(await response.arrayBuffer());}
-  const output=await generate(type==='create'?{type:'create',spec}:{type:'revise',cad:cad!,objects,change});
-  const v:ModelVersion={...output,id:crypto.randomUUID(),parent:type==='revise'?selected:undefined,title:type==='create'?(title.trim()||'새 아이디어'):sourceSample!.title,createdAt:new Date().toISOString(),source:type==='create'?'parametric':'revision',intent:structuredClone(type==='create'?empty():note),creation:type==='create'?{...spec}:undefined,change:type==='revise'?{...change}:undefined};
-  setCandidate(v);setCompare(false);setMarking(false);setMeasuring(false);setPanel(null);
- }catch(e){setError(e instanceof Error?e.message:'생성에 실패했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
+ const open=(p:Panel)=>{if(busy||candidate||mediaBusy)return;setError('');setMenu(false);setAligning(false);setPanel(panel===p?null:p);};
+ const choose=async(id:string)=>{if(busy||candidate)return;try{if(dirty)await writeNote(selected,note);setReady(false);setSelected(id);localStorage.setItem('ideation-last-model',id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
+ const startMarkup=()=>{if(!ready||noteLoading||candidate)return;setMeasuring(false);setMenu(false);setAligning(false);setPanel(null);if(note.strokes.length&&note.camera){setMode(note.camera.mode as ViewMode);viewer.current?.restore(note.camera);}if(!note.strokes.length){const rect=viewport.current!.getBoundingClientRect();edit({snapshot:viewer.current?.capture(),camera:viewer.current?.camera(),aspect:rect.width/rect.height});}setMarking(true);};
+ const currentMeshes=async()=>{if(currentVersion?.meshes)return currentVersion.meshes;if(!sourceSample)throw Error('모델이 없습니다.');const r=await fetch(sourceSample.glb);if(!r.ok)throw Error('원본 모델을 읽지 못했습니다.');return (await importGLB(new Uint8Array(await r.arrayBuffer()))).meshes;};
+ const aiProduce=async(input:AIInput)=>{if(busy||candidate)return;const revise=!!sourceSample;setBusy(true);setWorkLabel('AI가 3D 형태를 해석 중…');setError('');try{
+  const meshes=revise?await currentMeshes():[];
+  const r=await fetch('/api/model-plan',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},signal:AbortSignal.timeout(130000),body:JSON.stringify({requestId:crypto.randomUUID(),prompt:input.prompt,images:input.images,current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null})});
+  const result=await readModelResponse(r,event=>setWorkLabel(event.phase==='receiving'?`형상 정보 받는 중 · ${(event.characters||0).toLocaleString()}자`:event.phase==='validating'?'형상 계획 검증 중…':'AI가 3D 형태를 해석 중…'));
+  if(result.plan.status!=='plan')throw Error(result.plan.questions?.join('\n')||result.plan.summary||'이 형상은 아직 지원하지 않습니다.');
+  setWorkLabel('3D 메시 생성·검증 중…');const meshStarted=performance.now();const output=await meshJob({type:'plan',plan:result.plan,meshes,target:'all'});
+  const v:ModelVersion={...output,id:crypto.randomUUID(),parent:revise?selected:undefined,title:revise?sourceSample!.title:(input.prompt.trim().slice(0,40)||'아이디어'),createdAt:new Date().toISOString(),source:result.provenance?.provider==='openai'?'ai-mesh':'test-fixture',intent:{...(revise?structuredClone(note):empty()),text:input.prompt,strokes:revise?structuredClone(note.strokes):input.strokes},assets:input.assets,provenance:{...result.provenance,timing:{...result.provenance?.timing,meshMs:Math.round(performance.now()-meshStarted)}},summary:result.plan.summary};
+  setReady(false);setCandidate(v);setCompare(false);setMarking(false);setMeasuring(false);setPanel(null);
+ }catch(e){setError(e instanceof Error?e.message:'AI 생성에 실패했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
  const accept=async()=>{if(!candidate)return;setBusy(true);try{await publishVersion(candidate);setVersions(v=>[...v,candidate]);setSelected(candidate.id);localStorage.setItem('ideation-last-model',candidate.id);setCandidate(null);setDirty(false);setNote(empty());setToast('변경안을 적용했습니다.');}catch{setError('변경안을 저장하지 못했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
  const capture=()=>{const a=document.createElement('a');a.href=viewer.current?.capture()||'';a.download='ideation.png';a.click();};
  return <main className="canvas-app">
   <section className="full-viewport" ref={viewport} aria-label="3D 작업 공간">
-   {displayed&&<Viewer ref={viewer} sample={displayed} mode={mode} grid={grid} human={human} wire={wire} locked={marking||measuring} measuring={measuring} target={panel==='revise'?change.target:undefined} onSelect={id=>{if(panel==='revise')setChange(c=>({...c,target:id}));}} onReady={()=>setReady(true)} onError={setError}/>}
-   {marking&&<Frozen note={note}><Markup strokes={note.strokes} onChange={strokes=>{edit({strokes});setRedo([]);}} color="#e97845" active onAspect={()=>{}}/></Frozen>}
+   {displayed&&<Viewer ref={viewer} sample={displayed} mode={mode} grid={grid} human={human} wire={wire} locked={marking||measuring} measuring={measuring} aligning={aligning} onAligned={()=>{setMode('surface');setAligning(false);}} target={target} onSelect={id=>{if(!marking&&!candidate)setTarget(id);}} onReady={()=>setReady(true)} onError={setError}/>}
+   {marking&&<div className="live-markup"><Markup strokes={note.strokes} onChange={strokes=>{edit({strokes});setRedo([]);}} color="#e97845" active onAspect={()=>{}}/></div>}
   </section>
-  <nav className="floating-actions glass" aria-label="작업 메뉴">
-   <button aria-label="새 모델" title="새 모델" className={panel==='create'?'active':''} onClick={()=>open('create')} disabled={busy||!!candidate}><Plus/></button>
-   <button aria-label="라이브러리" title="라이브러리" className={panel==='library'?'active':''} onClick={()=>open('library')} disabled={busy||!!candidate}><Layers3/></button>
-   <button aria-label="수정 지시" title="수정 지시" className={panel==='revise'?'active':''} onClick={()=>open('revise')} disabled={!ready||busy||!!candidate}><Pencil/></button>
-   <button aria-label="버전 이력" title="버전 이력" onClick={()=>open('history')} disabled={busy||!!candidate}><History/></button>
-   <button aria-label="내보내기" title="내보내기" onClick={()=>open('export')} disabled={!ready||busy||!!candidate}><Download/></button>
-  </nav>
-  <div className="floating-view glass">{modes.map(m=><button key={m.value} disabled={marking} className={mode===m.value?'active':''} aria-pressed={mode===m.value} onClick={()=>setMode(m.value)}>{m.label}</button>)}</div>
-  <div className="floating-tools glass">
-   <button aria-label="모델 탐색" title="모델 탐색" className={!marking&&!measuring?'active':''} onClick={()=>{setMarking(false);setMeasuring(false);}}><Hand/></button>
-   <button aria-label="모델 마크업" title="수정 스케치" className={marking?'active':''} disabled={!ready||noteLoading||!!candidate} onClick={startMarkup}><Pencil/></button>
-   <button aria-label="길이 측정" title="길이 측정" className={measuring?'active':''} disabled={!ready||!!candidate} onClick={()=>{setMarking(false);setMeasuring(!measuring);setPanel(null);}}><Ruler/></button>
-   <button aria-label="모델 화면 맞춤" title="화면 맞춤" disabled={!ready||marking} onClick={()=>viewer.current?.fit()}><Maximize/></button>
+  <div className="unified-menu glass">
+   <button className="menu-toggle" aria-label="메뉴" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu/></button>
+   {menu&&<nav aria-label="작업 메뉴" className="menu-content">
+    <div className="menu-grid">
+     <button onClick={()=>open('library')} disabled={busy||!!candidate}><Layers3/>라이브러리</button>
+     <button onClick={()=>open('history')} disabled={busy||!!candidate}><History/>버전 이력</button>
+     <button onClick={()=>open('export')} disabled={!ready||busy||!!candidate}><Upload/>내보내기</button>
+     <button aria-label="모델 마크업" onClick={startMarkup} disabled={!ready||noteLoading||!!candidate}><Pencil/>스케치</button>
+     <button aria-label="모델 탐색" onClick={()=>{setMarking(false);setMeasuring(false);setAligning(false);setMenu(false);}}><Hand/>모델 탐색</button>
+     <button aria-label="모델 화면 맞춤" disabled={!ready||marking} onClick={()=>{viewer.current?.fit();setMenu(false);}}><Maximize/>화면 맞춤</button>
+     <button aria-label="앱 정보와 업데이트" onClick={()=>open('settings')}><Settings2/>설정</button>
+    </div>
+    <div className="menu-cameras">{modes.map(m=><button key={m.value} disabled={marking||!ready} className={mode===m.value?'active':''} aria-pressed={mode===m.value} onClick={()=>{setMode(m.value);setAligning(false);setMenu(false);}}>{m.label}</button>)}</div>
+    <button className="menu-wide" disabled={!ready||marking||!!candidate} onClick={()=>{setAligning(true);setMeasuring(false);setPanel(null);setMenu(false);}}><Focus/>면에 카메라 정렬</button>
+    <button className="menu-wide" aria-label="길이 측정" disabled={!ready||!!candidate} onClick={()=>{setMarking(false);setAligning(false);setMeasuring(!measuring);setPanel(null);setMenu(false);}}><Ruler/>길이 측정</button>
+   </nav>}
   </div>
-  <button className="floating-settings glass" aria-label="앱 정보와 업데이트" title="설정" onClick={()=>open('settings')}><Settings2 size={20}/></button>
-  {marking&&<div className="sketch-actions glass"><button aria-label="마크업 실행 취소" disabled={!note.strokes.length} onClick={()=>{setRedo(r=>[...r,note.strokes.at(-1)!]);edit({strokes:note.strokes.slice(0,-1)});}}><Undo2 size={18}/></button><button aria-label="마크업 다시 실행" disabled={!redo.length} onClick={()=>{edit({strokes:[...note.strokes,redo.at(-1)!]});setRedo(r=>r.slice(0,-1));}}><Redo2 size={18}/></button><button onClick={()=>{setMarking(false);setPanel('revise');}}>스케치로 수정</button></div>}
+  {aligning&&<div className="sketch-actions glass" role="status"><span>정렬할 면을 선택하세요</span><button onClick={()=>setAligning(false)}>취소</button></div>}
+  {marking&&<div className="sketch-actions glass"><button aria-label="마크업 실행 취소" disabled={!note.strokes.length} onClick={()=>{setRedo(r=>[...r,note.strokes.at(-1)!]);edit({strokes:note.strokes.slice(0,-1)});}}><Undo2 size={18}/></button><button aria-label="마크업 다시 실행" disabled={!redo.length} onClick={()=>{edit({strokes:[...note.strokes,redo.at(-1)!]});setRedo(r=>r.slice(0,-1));}}><Redo2 size={18}/></button><button onClick={()=>{setMarking(false);setPanel(null);}}>요청에 추가</button></div>}
   {panel&&<section className="floating-panel glass" role="dialog" aria-label={panelNames[panel]}>
-   <div className="panel-title"><h2>{panelNames[panel]}</h2><button aria-label="패널 닫기" onClick={()=>setPanel(null)}><X size={20}/></button></div>
-   {panel==='create'&&<><label className="field">이름<input value={title} maxLength={80} onChange={e=>setTitle(e.target.value)}/></label><div className="input-grid"><Numeric label="너비 (mm)" value={spec.width} onChange={width=>setSpec({...spec,width})}/><Numeric label="깊이 (mm)" value={spec.depth} onChange={depth=>setSpec({...spec,depth})}/><Numeric label="매스 높이 (mm)" value={spec.height} onChange={height=>setSpec({...spec,height})}/><Numeric label="매스 수" value={spec.count} onChange={count=>setSpec({...spec,count})}/><Numeric label="층별 회전 (°)" value={spec.angle} onChange={angle=>setSpec({...spec,angle})}/></div><button className="primary wide" disabled={busy} onClick={()=>void produce('create')}>{busy?'생성 중…':'매스 생성'}</button><p className="context-note">치수로 생성합니다. 스케치·프롬프트 생성은 AI 연결 대기 중입니다.</p></>}
-   {panel==='library'&&<><button className="primary wide" onClick={()=>setPanel('create')}><Plus size={18}/>새 모델</button>{[...versions].reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><Box size={20}/><span>{v.title}<small>{v.parent?'수정안':'생성'} · {new Date(v.createdAt).toLocaleString('ko-KR')}</small></span>{selected===v.id&&<Check size={17}/>}</button>)}<h3 className="section-caption">샘플</h3>{samples.map(s=><button className="library-row" key={s.id} onClick={()=>void choose(s.id)}><Box size={20}/><span>{s.title}</span>{selected===s.id&&<Check size={17}/>}</button>)}</>}
-   {panel==='revise'&&<><label className="field">수정 대상<select aria-label="수정 대상" value={change.target} onChange={e=>setChange({...change,target:e.target.value})}><option value="all">전체 매스</option>{objects.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label><button className="secondary wide" onClick={startMarkup}><Pencil size={17}/>{note.strokes.length?'스케치 이어 그리기':'수정 스케치'}</button>{note.snapshot&&<div className="intent-preview" style={{aspectRatio:note.aspect||1.5}}><img src={note.snapshot} alt="수정 기준 모델"/><Markup strokes={note.strokes} onChange={()=>{}} active={false} color="#e97845" onAspect={()=>{}}/></div>}<label className="field">수정 의도<textarea aria-label="수정 의도" value={note.text} disabled={noteLoading} onChange={e=>edit({text:e.target.value})} maxLength={12000} placeholder="어떻게 바꾸고 싶은가요?"/></label><div className="input-grid"><label className="field">수정 방식<select aria-label="수정 방식" value={change.operation} onChange={e=>{const operation=e.target.value as ChangeSpec['operation'];setChange({...change,operation,value:operation==='height'?6000:operation==='scale'?1.2:operation==='rotate'?15:1000});}}><option value="height">높이 지정</option><option value="rotate">수평 회전</option><option value="moveX">X 방향 이동</option><option value="moveY">Y 방향 이동</option><option value="moveZ">Z 방향 이동</option><option value="scale">비율 조정</option></select></label><Numeric label={change.operation==='rotate'?'회전각 (°)':change.operation==='scale'?'배율':'길이 (mm)'} value={change.value} onChange={value=>setChange({...change,value})} step={change.operation==='scale'?.1:1}/></div><button className="primary wide" disabled={busy||!objects.length||noteLoading} onClick={()=>void produce('revise')}>{busy?'변경안 생성 중…':'변경안 생성'}</button><p className="context-note">현재는 선택한 수치를 적용합니다. 스케치·글의 AI 해석은 연결 대기 중입니다.</p>{note.strokes.length>0&&<button className="text-button" onClick={()=>{edit({strokes:[],snapshot:undefined,camera:undefined,aspect:undefined});setRedo([]);}}>스케치 초기화</button>}</>}
-   {panel==='history'&&<>{versions.length===0&&<p>아직 적용한 변경안이 없습니다.</p>}{[...versions].reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><History size={18}/><span>{v.title}<small>{v.change?`${v.change.operation} · ${v.change.value}`:'최초 생성'} · {new Date(v.createdAt).toLocaleTimeString('ko-KR')}</small>{v.intent.text&&<small>{v.intent.text}</small>}</span>{selected===v.id&&<Check size={16}/>}</button>)}{currentVersion?.parent&&<button className="secondary wide" onClick={()=>void choose(currentVersion.parent!)}>원본 버전 열기</button>}</>}
-   {panel==='export'&&sourceSample&&<><a className="export-option" href={sourceSample.cad} download={`${sourceSample.title}.3dm`}><Box/><span>Rhino 모델 · 3DM</span></a><a className="export-option" href={sourceSample.glb} download={`${sourceSample.title}.glb`}><Box/><span>3D 모델 · GLB</span></a><button className="export-option" onClick={capture}><Camera/><span>화면 · PNG</span></button></>}
-   {panel==='settings'&&<><button className="setting-row" onClick={()=>setGrid(!grid)}>그리드 {grid?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setHuman(!human)}>인체 기준 {human?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setWire(!wire)}>와이어프레임 {wire?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setInstall(true)}>홈 화면에 설치</button><button className="secondary wide" onClick={()=>void update.check()}>업데이트 확인</button><p className="context-note">{update.status==='current'?'최신 버전':update.status==='offline'?'오프라인':update.status==='error'?'업데이트 확인 실패':update.status==='available'?'업데이트 대기':'업데이트 확인 중'}</p><p className="context-note">작업은 이 기기에 저장됩니다.</p></>}
+   <div className="panel-title"><h2>{panelNames[panel]}</h2><button aria-label="패널 닫기" disabled={busy||mediaBusy} onClick={()=>setPanel(null)}><X size={20}/></button></div>
+
+   {panel==='library'&&<><button className="secondary wide" onClick={()=>void choose('').then(()=>setPanel(null))}>빈 작업 열기</button>{[...versions].reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><Box size={20}/><span>{v.title}<small>{new Date(v.createdAt).toLocaleString('ko-KR')}</small></span>{selected===v.id&&<Check size={17}/>}</button>)}</>}
+   {panel==='history'&&<>{versions.length===0&&<p>아직 적용한 변경안이 없습니다.</p>}{[...versions].reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><History size={18}/><span>{v.title}<small>{v.parent?'이전 버전에서 이어짐':'첫 버전'} · {new Date(v.createdAt).toLocaleTimeString('ko-KR')}</small>{v.intent.text&&<small>{v.intent.text}</small>}</span>{selected===v.id&&<Check size={16}/>}</button>)}{currentVersion?.parent&&<button className="secondary wide" onClick={()=>void choose(currentVersion.parent!)}>원본 버전 열기</button>}</>}
+   {panel==='export'&&sourceSample&&<><ModelExport key={selected} title={sourceSample.title} meshes={currentMeshes}/><button className="export-option" onClick={capture}><Camera/><span>화면 · PNG</span></button></>}
+   {panel==='settings'&&<><ChatGPTConnection busy={busy||mediaBusy}/><button className="setting-row" onClick={()=>setGrid(!grid)}>그리드 {grid?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setHuman(!human)}>인체 기준 {human?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setWire(!wire)}>와이어프레임 {wire?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setInstall(true)}>홈 화면에 설치</button><button className="secondary wide" disabled={update.status==='available'&&(busy||dirty||marking||!!candidate||inputDirty||mediaBusy)} onClick={()=>void (update.status==='available'?update.apply():update.check())}>{update.status==='available'?'업데이트 적용':'업데이트 확인'}</button><p className="context-note">{update.status==='current'?'최신 버전':update.status==='offline'?'오프라인':update.status==='error'?'업데이트 확인 실패':update.status==='available'?'업데이트 대기':'업데이트 확인 중'}</p><p className="context-note">작업은 이 기기에 저장됩니다.</p></>}
   </section>}
-  {candidate&&<div className="candidate-bar glass"><button className={compare?'active':''} disabled={busy} onClick={()=>setCompare(!compare)}>{compare?'변경안 보기':'원본 비교'}</button><button disabled={busy} onClick={()=>{setCandidate(null);setCompare(false);setPanel(candidate.parent?'revise':'create');}}>취소</button><button className="apply" disabled={busy||!ready} onClick={()=>void accept()}>적용</button></div>}
-  {busy&&<div className="work-state glass" role="status"><span className="spinner"/>CAD 계산 중…</div>}
+  <section className="chat-dock glass" aria-label="모델 대화 입력" hidden={marking}>
+   {sourceSample&&<div className="dock-context"><button className="text-button" onClick={()=>setTarget('all')}>{target==='all'?'현재 모델':objects.find(o=>o.id===target)?.name||'선택한 부분'}{target!=='all'?' ×':''}</button></div>}
+   <AIComposer key={selected||'create'} context={selected||'create'} intent={sourceSample?note:undefined} busy={busy||!!candidate} onSubmit={aiProduce} onError={setError} onActivity={setMediaBusy} onDraftChange={setInputDirty} onSketch={sourceSample?startMarkup:undefined} onRemoveSketch={()=>{edit({strokes:[],snapshot:undefined,camera:undefined,aspect:undefined});setRedo([]);}}/>
+  </section>
+  {candidate&&<div className="candidate-bar glass">{candidate.summary&&<details className="candidate-summary"><summary>생성 설명</summary><p>{candidate.summary}</p><small>{candidate.provenance?.provider==='openai'?'AI 해석 · 3D 메시':'직접 생성 또는 가져온 모델'}</small></details>}{sourceSample&&<button className={compare?'active':''} disabled={busy} onClick={()=>setCompare(!compare)}>{compare?'변경안 보기':'원본 비교'}</button>}<button disabled={busy} onClick={()=>{setCandidate(null);setCompare(false);setPanel(null);}}>취소</button><button className="apply" disabled={busy||!ready} onClick={()=>void accept()}>적용</button></div>}
+  {busy&&<div className="work-state glass" role="status"><span className="spinner"/>{workLabel}{elapsed>0?` · ${elapsed}초`:""}</div>}
   {error&&<div className="floating-alert glass" role="alert"><span>{error}</span><button aria-label="오류 닫기" onClick={()=>setError('')}><X size={18}/></button></div>}
-  {['available','error'].includes(update.status)&&<div className="update-chip glass"><button onClick={()=>void (update.status==='available'?update.apply():update.check())} disabled={busy||dirty||marking||!!candidate||panel==='create'||panel==='revise'}>{update.status==='available'?'새 버전 · 작업을 마친 뒤 업데이트':'업데이트 확인 실패 · 재시도'}</button></div>}
   {install&&<Install close={()=>{setInstall(false);sessionStorage.setItem('installation-intro-dismissed','1');}}/>}
   {toast&&<div className="toast" role="status">{toast}</div>}
  </main>;

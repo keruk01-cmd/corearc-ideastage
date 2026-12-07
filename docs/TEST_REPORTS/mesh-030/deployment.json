@@ -1,0 +1,20 @@
+{
+  "id": "appgdep_6b16b4d722448191940b53060b6f4cf0",
+  "project_id": "appgprj_6b167543ac1081919ca33f760278325a",
+  "title": "IDEATION STUDIO",
+  "version_id": "appgprj_6b167543ac1081919ca33f760278325a~appgver_884bd1c82c2c8191a0c0b8f2e150f0ef",
+  "type": "publish",
+  "status": "succeeded",
+  "url": "https://ideation-studio-pilot-k01.the-system-l-2135.chatgpt.site",
+  "has_mcp": false,
+  "screenshot_asset_pointer": null,
+  "provider_deployment_id": "release---6b167a257a888191964b5109d7dfcebb",
+  "failure_message": null,
+  "env_set_revision": 1,
+  "updated_at": "2026-12-07T13:30:16.085881+00:00",
+  "commit_sha": "1f7784115c66f423aace3805255b002e73b0a475",
+  "build": "20261207132619002-a3bfe1",
+  "version": "0.3.0",
+  "access": "custom - owner only; second user pending",
+  "ai_status": "BLOCKED: hosted key pending, real API credit_balance_exhausted"
+}

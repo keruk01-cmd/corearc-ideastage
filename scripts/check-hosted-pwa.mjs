@@ -21,7 +21,7 @@ const request=await new Promise((resolve,reject)=>{
   });
 });
 if(request.origin!==allowedOrigin||typeof request.token!=='string')throw new Error('Invalid verification configuration');
-const root=path.resolve('apps/web/dist');
+const root=path.resolve('apps/web/dist/client');
 const sw=await fs.readFile(path.join(root,'sw.js'),'utf8');
 const entries=JSON.parse(sw.match(/const ASSETS=(\[.*\]);/)[1]);
 const shellBundles=JSON.parse(sw.match(/const SHELL_BUNDLES=(\[.*\]);/)[1]);

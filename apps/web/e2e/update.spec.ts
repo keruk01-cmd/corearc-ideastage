@@ -1,11 +1,14 @@
+import {authenticatedFixture} from './helpers';
 import { test, expect } from '@playwright/test';
+test.beforeEach(async({context})=>{await authenticatedFixture(context);});
+import {command,createFixture} from './helpers';
 import { createServer } from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
 async function releaseServer(){
-  const root=path.resolve('dist');const original=JSON.parse(fs.readFileSync(path.join(root,'version.json'),'utf8')).build;
+  const root=path.resolve('dist/client');const original=JSON.parse(fs.readFileSync(path.join(root,'version.json'),'utf8')).build;
   let next=false;let corrupt=false;
   function content(url:string):Buffer {
     const name=url==='/'?'index.html':url.slice(1);let data=fs.readFileSync(path.join(root,name));
@@ -30,27 +33,27 @@ async function releaseServer(){
 
 test('new release automatically activates and saved notes survive',async({page})=>{
   const server=await releaseServer();try{
-    await page.goto(server.url);await expect(page.getByRole('button',{name:'내보내기',exact:true})).toBeEnabled();
+    await page.goto(server.url);await expect(page.getByRole('button',{name:'메뉴',exact:true})).toBeEnabled();
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
-    await page.getByRole('button',{name:'수정 지시',exact:true}).click();
-    await page.getByRole('textbox',{name:'수정 의도'}).fill('업데이트 후에도 보존');
-    await expect.poll(()=>page.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('ideation-preview-v1');r.onsuccess=()=>{const q=r.result.transaction('notes').objectStore('notes').get('F02-rotated-masses');q.onsuccess=()=>{resolve(q.result?.text);r.result.close();};};}))).toBe('업데이트 후에도 보존');
-    await page.getByRole('button',{name:'패널 닫기'}).click();
-    server.upgrade();await page.getByRole('button',{name:'앱 정보와 업데이트'}).click();await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
+    await command(page,'요청');
+    await page.getByRole('textbox',{name:'AI 요청'}).fill('업데이트 후에도 보존');
+    await expect.poll(()=>page.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('ideation-preview-v1');r.onsuccess=()=>{const q=r.result.transaction('notes').objectStore('notes').get('ai:create');q.onsuccess=()=>{resolve(q.result?.text);r.result.close();};};}))).toBe('업데이트 후에도 보존');
+    if(await page.getByRole('button',{name:'패널 닫기'}).isVisible())await page.getByRole('button',{name:'패널 닫기'}).click();
+    server.upgrade();await command(page,'앱 정보와 업데이트');await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
     await expect.poll(()=>page.evaluate(async()=>{const names=await caches.keys();return names.includes('ideation-shell-update-test-v2');})).toBe(true);
     await expect(page.getByRole('dialog')).toHaveCount(0); // activation reloaded the application
-    await page.getByRole('button',{name:'수정 지시',exact:true}).click();await expect(page.getByRole('textbox',{name:'수정 의도'})).toHaveValue('업데이트 후에도 보존');await page.getByRole('button',{name:'패널 닫기'}).click();
-    await page.getByRole('button',{name:'앱 정보와 업데이트'}).click();await expect(page.getByText('최신 버전',{exact:true})).toBeVisible();
+    await command(page,'요청');await expect(page.getByRole('textbox',{name:'AI 요청'})).toHaveValue('업데이트 후에도 보존');if(await page.getByRole('button',{name:'패널 닫기'}).isVisible())await page.getByRole('button',{name:'패널 닫기'}).click();
+    await command(page,'앱 정보와 업데이트');await expect(page.getByText('최신 버전',{exact:true})).toBeVisible();
   }finally{await page.close();await server.close();}
 });
 
 test('broken update keeps the previous working application',async({page})=>{
   const server=await releaseServer();try{
-    await page.goto(server.url);await expect(page.getByRole('button',{name:'내보내기',exact:true})).toBeEnabled();
+    await page.goto(server.url);await expect(page.getByRole('button',{name:'메뉴',exact:true})).toBeEnabled();
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
-    server.upgrade(true);await page.getByRole('button',{name:'앱 정보와 업데이트'}).click();await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
-    await expect(page.getByText('업데이트 확인 실패 · 재시도')).toBeVisible();
-    await page.getByRole('button',{name:'패널 닫기'}).click();await expect(page.getByRole('button',{name:'내보내기',exact:true})).toBeEnabled();
+    server.upgrade(true);await command(page,'앱 정보와 업데이트');await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
+    await expect(page.getByText('업데이트 확인 실패')).toBeVisible();
+    if(await page.getByRole('button',{name:'패널 닫기'}).isVisible())await page.getByRole('button',{name:'패널 닫기'}).click();await expect(page.getByRole('button',{name:'메뉴',exact:true})).toBeEnabled();
     expect(await page.evaluate(()=>caches.keys())).not.toContain('ideation-shell-update-test-v2');
   }finally{await page.close();await server.close();}
 });
@@ -58,8 +61,8 @@ test('broken update keeps the previous working application',async({page})=>{
 test('second open window defers automatic updates',async({page,context})=>{
   const server=await releaseServer();const second=await context.newPage();try{
     await page.goto(server.url);await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await second.goto(server.url);
-    server.upgrade();await page.getByRole('button',{name:'앱 정보와 업데이트'}).click();await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
-    await expect(page.getByText('새 버전 · 작업을 마친 뒤 업데이트')).toBeVisible();
+    server.upgrade();await command(page,'앱 정보와 업데이트');await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
+    await expect(page.getByText('업데이트 대기')).toBeVisible();
     await expect.poll(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting)).toBe(true);
     await expect(page.getByRole('dialog')).toBeVisible();
   }finally{if(!second.isClosed())await second.close();await page.close();await server.close();}
@@ -67,13 +70,13 @@ test('second open window defers automatic updates',async({page,context})=>{
 
 test('active markup mode defers update until returning to model navigation',async({page})=>{
   const server=await releaseServer();try{
-    await page.goto(server.url);await expect(page.getByRole('button',{name:'모델 마크업',exact:true})).toBeEnabled();
+    await page.goto(server.url);await createFixture(page);
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
-    await page.getByRole('button',{name:'모델 마크업',exact:true}).click();
-    server.upgrade();await page.getByRole('button',{name:'앱 정보와 업데이트'}).click();await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
-    await expect(page.getByText(/새 버전 ·/)).toBeVisible();await expect(page.getByRole('dialog')).toBeVisible();
-    await page.getByRole('button',{name:'패널 닫기'}).click();await expect(page.getByLabel('모델 마크업 캔버스')).toBeVisible();
-    const navigation=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame());await page.getByRole('button',{name:'모델 탐색',exact:true}).click();await navigation;
-    await expect(page.getByRole('button',{name:'내보내기',exact:true})).toBeEnabled();
+    await command(page,'모델 마크업');
+    server.upgrade();await command(page,'앱 정보와 업데이트');await page.getByRole('button',{name:'업데이트 확인',exact:true}).click();
+    await expect(page.getByText(/업데이트 대기/)).toBeVisible();await expect(page.getByRole('dialog')).toBeVisible();
+    if(await page.getByRole('button',{name:'패널 닫기'}).isVisible())await page.getByRole('button',{name:'패널 닫기'}).click();await expect(page.getByLabel('모델 마크업 캔버스')).toBeVisible();
+    const navigation=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame());await command(page,'모델 탐색');await navigation;
+    await expect(page.getByRole('button',{name:'메뉴',exact:true})).toBeEnabled();
   }finally{await page.close();await server.close();}
 });

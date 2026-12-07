@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-07T13:31:09.743Z",
+  "unitTests": {
+    "passed": 22
+  },
+  "browserTests": {
+    "startTime": "2026-12-07T13:24:08.358Z",
+    "duration": 64789.237,
+    "expected": 15,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "realOpenAI": {
+    "authentication": "HTTP 200",
+    "attempts": 2,
+    "result": "BLOCKED",
+    "code": "credit_balance_exhausted",
+    "type": "insufficient_quota",
+    "successfulGenerations": 0
+  },
+  "hostedKey": "NOT_CONFIGURED - OpenAI Developers workflow pending",
+  "nativeCapture": "SOURCE_ONLY - Xcode/signing/iPad unverified",
+  "rhinoManual": "NOT_VERIFIED",
+  "cadPhase00Gate": "BLOCKED",
+  "fullAIMVPGate": "BLOCKED",
+  "testAIProvider": "fake_fixture, not real AI"
+}

@@ -1,0 +1,221 @@
+{
+  "origin": "https://ideation-studio-pilot-k01.the-system-l-2135.chatgpt.site",
+  "verifiedAt": "2026-12-07T10:10:06.907Z",
+  "scope": "Authenticated deployment asset integrity; does not verify interactive login or iPad installation",
+  "assets": [
+    {
+      "path": "/assets/geometry.worker-BwZfgJV_.js",
+      "status": 200,
+      "contentType": "text/javascript",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/assets/index-C6DvW_nH.js",
+      "status": 200,
+      "contentType": "text/javascript",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/assets/index-cKvKVF7q.css",
+      "status": 200,
+      "contentType": "text/css",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/assets/three-CdUT8xY_.js",
+      "status": 200,
+      "contentType": "text/javascript",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/cad/rhino3dm.module.js",
+      "status": 200,
+      "contentType": "text/javascript",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/cad/rhino3dm.wasm",
+      "status": 200,
+      "contentType": "application/wasm",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/icon.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/icons/apple-touch-icon.png",
+      "status": 200,
+      "contentType": "image/png",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/icons/icon-192.png",
+      "status": 200,
+      "contentType": "image/png",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/icons/icon-512.png",
+      "status": 200,
+      "contentType": "image/png",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/icons/icon-maskable.png",
+      "status": 200,
+      "contentType": "image/png",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/",
+      "status": 200,
+      "contentType": "text/html",
+      "integrity": true,
+      "validation": "host-transformed HTML / expected bundle references",
+      "shell": {
+        "hasRoot": true,
+        "contentType": "text/html",
+        "moduleReferences": [
+          {
+            "path": "/assets/index-C6DvW_nH.js",
+            "present": true
+          },
+          {
+            "path": "/assets/index-cKvKVF7q.css",
+            "present": true
+          },
+          {
+            "path": "/assets/three-CdUT8xY_.js",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "path": "/manifest.webmanifest",
+      "status": 200,
+      "contentType": "application/manifest+json",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F01-box/manifest.json",
+      "status": 200,
+      "contentType": "application/json",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F01-box/model.3dm",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F01-box/model.glb",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F02-rotated-masses/manifest.json",
+      "status": 200,
+      "contentType": "application/json",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F02-rotated-masses/model.3dm",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F02-rotated-masses/model.glb",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F04-sloped-prism/manifest.json",
+      "status": 200,
+      "contentType": "application/json",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F04-sloped-prism/model.3dm",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F04-sloped-prism/model.glb",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F08-scale-and-move/manifest.json",
+      "status": 200,
+      "contentType": "application/json",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F08-scale-and-move/model.3dm",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples/F08-scale-and-move/model.glb",
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/samples.json",
+      "status": 200,
+      "contentType": "application/json",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/sw.js",
+      "status": 200,
+      "contentType": "text/javascript",
+      "integrity": null,
+      "validation": "HTTP status"
+    },
+    {
+      "path": "/version.json",
+      "status": 200,
+      "contentType": "application/json",
+      "integrity": null,
+      "validation": "HTTP status"
+    }
+  ]
+}

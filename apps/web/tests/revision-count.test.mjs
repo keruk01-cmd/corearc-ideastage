@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {compileObject,applyPlan} from '../src/mesh-core.mjs';
+import {validatePlan,validateInput} from '../server/model-api.mjs';
+const recipe=id=>({id,name:id,kind:'box',size:[1,1,1],position:[0,.5,0],rotation:[0,0,0],profile:[],sections:[]});
+const current=Array.from({length:30},(_,i)=>compileObject(recipe('p'+String(i+1).padStart(2,'0'))));
+const input={current,target:'all',selectedHint:'p02'};
+const plan={status:'plan',summary:'fixture',questions:[],objects:[],edits:current.slice(10).map(m=>({target:m.id,operation:'delete',value:0,object:null}))};
+test('30 to 10 preserves survivors and original despite a selected hint',()=>{const before=JSON.stringify(current);validatePlan(plan,input);const result=applyPlan(plan,current);assert.equal(result.length,10);assert.deepEqual(result,current.slice(0,10));assert.equal(JSON.stringify(current),before);});
+test('revision supports additions and replacements alongside deletion',()=>{const mixed={...plan,objects:[recipe('new')],edits:[...plan.edits,{target:'p01',operation:'replace',value:0,object:{...recipe('p01'),size:[2,3,4]}}]};validatePlan(mixed,input);assert.equal(applyPlan(mixed,current).length,11);});
+test('reject dangling edits, duplicate IDs, empty results and forbidden scoped deletes',()=>{for(const bad of [{...plan,objects:[recipe('p01')]},{...plan,edits:[...plan.edits,plan.edits[0]]},{...plan,edits:current.map(m=>({target:m.id,operation:'delete',value:0,object:null}))}]){assert.throws(()=>validatePlan(bad,input));assert.throws(()=>applyPlan(bad,current));}assert.throws(()=>validatePlan(plan,{...input,target:'p02'}));assert.throws(()=>applyPlan(plan,current,'p02'));});
+test('selection hint is validated separately from global edit scope',()=>{const body={requestId:crypto.randomUUID(),prompt:'30개를 10개로',images:[],target:'all',selectedHint:'p02',current:current.map(m=>({...m,bounds:[[0,0,0],[1000,1000,1000]]}))};assert.equal(validateInput(body).selectedHint,'p02');assert.equal(validateInput(body).target,'all');assert.throws(()=>validateInput({...body,selectedHint:'missing'}));});

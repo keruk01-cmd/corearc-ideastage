@@ -2,10 +2,13 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {twoPointCamera} from './two-point.mjs';
+import {navigationAction,orbitMouseAction} from './view-navigation.mjs';
+import {prepareSurface,updateDepthRange} from './view-surface.mjs';
 import type { CameraState, Sample, ViewerHandle, ViewMode } from './types';
 
-type Props = { sample: Sample; mode: ViewMode; grid: boolean; human: boolean; wire: boolean; locked: boolean; measuring?:boolean; target?:string; onSelect?:(id:string)=>void; onReady: () => void; onError: (message: string) => void };
-type SceneState = { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; controls: OrbitControls; model?: THREE.Group; grid: THREE.Points; human: THREE.Group; bounds: THREE.Box3; render: () => void; setMode: (mode: ViewMode, fit?: boolean) => void; fit: () => void };
+type Props = { sample: Sample; mode: ViewMode; grid: boolean; human: boolean; wire: boolean; locked: boolean; aligning?:boolean; onAligned?:()=>void; measuring?:boolean; target?:string; onSelect?:(id:string)=>void; onReady: () => void; onError: (message: string) => void };
+type SceneState = { mode: ViewMode; renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; controls: OrbitControls; model?: THREE.Group; grid: THREE.Points; human: THREE.Group; bounds: THREE.Box3; render: () => void; setMode: (mode: ViewMode, fit?: boolean) => void; fit: () => void };
 
 function dispose(group: THREE.Object3D) {
   group.traverse(object => { const mesh = object as THREE.Mesh; mesh.geometry?.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose()); });
@@ -33,8 +36,8 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
   useImperativeHandle(ref, () => ({
     fit: () => state.current?.fit(),
     capture: () => { state.current?.render(); return state.current?.renderer.domElement.toDataURL('image/png') || ''; },
-    camera: () => { const s = state.current!; return { position: s.camera.position.toArray(), target: s.controls.target.toArray(), mode: propsRef.current.mode, zoom: s.camera.zoom }; },
-    restore: (c: CameraState) => { const s = state.current; if (!s) return; s.setMode(c.mode as ViewMode); s.camera.position.fromArray(c.position); s.controls.target.fromArray(c.target); s.camera.zoom = c.zoom; s.camera.updateProjectionMatrix(); s.controls.update(); s.render(); }
+    camera: () => { const s = state.current!; return { position: s.camera.position.toArray(), target: s.controls.target.toArray(), mode: s.mode, zoom: s.camera.zoom, up:s.camera.up.toArray(), orthoHeight:s.camera instanceof THREE.OrthographicCamera?s.camera.top-s.camera.bottom:undefined }; },
+    restore: (c: CameraState) => { const s = state.current; if (!s) return; s.setMode(c.mode as ViewMode,false); s.camera.position.fromArray(c.position); s.controls.target.fromArray(c.target); if(c.up)s.camera.up.fromArray(c.up);if(s.camera instanceof THREE.OrthographicCamera&&c.orthoHeight){const half=c.orthoHeight/2,aspect=host.current!.clientWidth/host.current!.clientHeight;s.camera.top=half;s.camera.bottom=-half;s.camera.left=-half*aspect;s.camera.right=half*aspect;}s.camera.zoom = c.zoom; s.camera.updateProjectionMatrix(); s.controls.update(); s.render(); }
   }), []);
 
   useEffect(() => {
@@ -53,14 +56,16 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
     const camera = new THREE.PerspectiveCamera(38,1,.01,10000);
     const controls = new OrbitControls(camera,renderer.domElement);
     controls.enableDamping = false; controls.maxDistance = 1200; controls.minDistance = .2;
-    const dotGrid = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: '#8e9887', size: 1.7, sizeAttenuation: false, transparent: true, opacity: .55 }));
+    const gridMaterial = new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{fadeCenter:{value:new THREE.Vector2()},fadeRadius:{value:65},pointSize:{value:1.7*renderer.getPixelRatio()},color:{value:new THREE.Color('#8e9887')}},vertexShader:`uniform vec2 fadeCenter; uniform float fadeRadius; uniform float pointSize; varying float fade; void main(){vec4 world=modelMatrix*vec4(position,1.0);float distanceFromCenter=length(world.xz-fadeCenter);fade=1.0-smoothstep(fadeRadius*0.20,fadeRadius,distanceFromCenter);gl_Position=projectionMatrix*viewMatrix*world;gl_PointSize=pointSize;}`,fragmentShader:`uniform vec3 color;varying float fade;void main(){float dotAlpha=1.0-smoothstep(0.25,0.5,length(gl_PointCoord-vec2(0.5)));float alpha=0.55*fade*dotAlpha;if(alpha<0.005)discard;gl_FragColor=vec4(color,alpha);}`});
+    const dotGrid = new THREE.Points(new THREE.BufferGeometry(), gridMaterial);
     dotGrid.frustumCulled = false; scene.add(dotGrid);
     const human = humanFigure(); scene.add(human);
     let currentSpacing = 0;
     let disposed = false;
-    const s: SceneState = { renderer,scene,camera,controls,grid:dotGrid,human,bounds:new THREE.Box3(new THREE.Vector3(0,0,-12),new THREE.Vector3(12,12,0)),
+    const s: SceneState = { mode:props.mode,renderer,scene,camera,controls,grid:dotGrid,human,bounds:new THREE.Box3(new THREE.Vector3(0,0,-12),new THREE.Vector3(12,12,0)),
       render: () => {
         if (disposed) return;
+        updateDepthRange(s.camera,s.bounds,s.controls.target);
         const distance = s.camera.position.distanceTo(s.controls.target);
         const visibleHeight = s.camera instanceof THREE.OrthographicCamera ? (s.camera.top-s.camera.bottom)/s.camera.zoom : 2*distance*Math.tan(THREE.MathUtils.degToRad(s.camera.fov)/2);
         const target = visibleHeight/Math.max(element.clientHeight,1)*38;
@@ -72,13 +77,15 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
           dotGrid.geometry.dispose(); dotGrid.geometry = new THREE.BufferGeometry(); dotGrid.geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
         }
         dotGrid.position.set(Math.floor(s.controls.target.x/currentSpacing)*currentSpacing,0,Math.floor(s.controls.target.z/currentSpacing)*currentSpacing);
-        renderer.render(scene,s.camera);
+        gridMaterial.uniforms.fadeCenter.value.set(s.controls.target.x,s.controls.target.z);
+        gridMaterial.uniforms.fadeRadius.value=Math.min(currentSpacing*65,visibleHeight*1.4);
+        renderer.render(scene,s.mode==='two-point'?twoPointCamera(s.camera,s.controls.target):s.camera);
       },
       fit: () => {
         const center = s.bounds.getCenter(new THREE.Vector3());
         const size = s.bounds.getSize(new THREE.Vector3()); const radius = Math.max(size.length()*.5,1);
-        const mode = propsRef.current.mode;
-        const direction = mode === 'top' ? new THREE.Vector3(0,1,.0001) : mode === 'front' ? new THREE.Vector3(0,.0001,1) : new THREE.Vector3(1,.8,1);
+        const mode = s.mode;
+        const direction = mode==='surface'?s.camera.position.clone().sub(s.controls.target):mode==='two-point'?new THREE.Vector3(1,0,1):mode === 'top' ? new THREE.Vector3(0,1,.0001) : mode === 'front' ? new THREE.Vector3(0,.0001,1) : new THREE.Vector3(1,.8,1);
         const aspect = Math.max(element.clientWidth / Math.max(element.clientHeight,1),.2);
         const distance = radius / Math.sin(THREE.MathUtils.degToRad(38)/2) * Math.max(1,1/aspect) * 1.12;
         s.controls.target.copy(center); s.camera.position.copy(center).add(direction.normalize().multiplyScalar(distance));
@@ -87,13 +94,16 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
         s.camera.updateProjectionMatrix(); s.controls.update(); s.render();
       },
       setMode: (mode,fit=true) => {
+        s.mode=mode;
         const pos=s.camera.position.clone(),target=s.controls.target.clone();
         const aspect=element.clientWidth/Math.max(element.clientHeight,1);
         s.controls.dispose();
-        s.camera=mode==='perspective' ? new THREE.PerspectiveCamera(38,aspect,.01,10000) : new THREE.OrthographicCamera(-20*aspect,20*aspect,20,-20,.01,10000);
+        s.camera=mode==='perspective'||mode==='two-point' ? new THREE.PerspectiveCamera(38,aspect,.01,10000) : new THREE.OrthographicCamera(-20*aspect,20*aspect,20,-20,.01,10000);
         s.camera.position.copy(pos); s.camera.up.set(0,1,0);
         s.controls=new OrbitControls(s.camera,renderer.domElement); s.controls.target.copy(target);
+        s.controls.mouseButtons.LEFT=null;s.controls.mouseButtons.MIDDLE=THREE.MOUSE.PAN;s.controls.mouseButtons.RIGHT=mode==='perspective'||mode==='two-point'?THREE.MOUSE.ROTATE:THREE.MOUSE.PAN;
         s.controls.enableRotate=mode!=='top' && mode!=='front'; s.controls.enabled=!propsRef.current.locked;
+        if(mode==='two-point'){s.controls.minPolarAngle=.05;s.controls.maxPolarAngle=Math.PI-.05;}
         s.controls.minDistance=.2; s.controls.maxDistance=1200; s.controls.minZoom=.1; s.controls.maxZoom=100;
         s.controls.addEventListener('change',s.render); if(fit) s.fit();
       }
@@ -104,22 +114,53 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
     const lost=(event: Event)=>{event.preventDefault();propsRef.current.onError('3D 화면 연결이 끊겼습니다. 다시 불러오기를 눌러 주세요.');};
     renderer.domElement.addEventListener('webglcontextlost',lost);
     let down={x:0,y:0};
-    const pointerDown=(e:PointerEvent)=>{down={x:e.clientX,y:e.clientY};};
+    const pointerDown=(e:PointerEvent)=>{down={x:e.clientX,y:e.clientY};if(e.pointerType==='touch')return;const action=orbitMouseAction(navigationAction(e.button,s.mode,e),e);if(e.button===0)s.controls.mouseButtons.LEFT=action;else if(e.button===1)s.controls.mouseButtons.MIDDLE=action;else if(e.button===2)s.controls.mouseButtons.RIGHT=action;};
+    const focusAt=(e:MouseEvent|PointerEvent)=>{
+      if(e.button!==0||!s.model||propsRef.current.locked||propsRef.current.measuring||propsRef.current.aligning)return;
+      const rect=renderer.domElement.getBoundingClientRect(),view=s.mode==='two-point'?twoPointCamera(s.camera,s.controls.target):s.camera;
+      const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),view);
+      const hit=ray.intersectObject(s.model,true).find(h=>h.object instanceof THREE.Mesh);
+      if(hit){
+        let object:THREE.Object3D=hit.object;while(object.parent&&!object.userData.object_id)object=object.parent;
+        const bounds=new THREE.Box3().setFromObject(object),center=bounds.getCenter(new THREE.Vector3()),radius=Math.max(bounds.getSize(new THREE.Vector3()).length()/2,.01),aspect=Math.max(rect.width/rect.height,.2);
+        const direction=s.camera.position.clone().sub(s.controls.target).normalize();
+        if(s.camera instanceof THREE.PerspectiveCamera){const half=THREE.MathUtils.degToRad(s.camera.fov)/2,angle=Math.min(half,Math.atan(Math.tan(half)*aspect));s.camera.position.copy(center).addScaledVector(direction,radius/Math.sin(angle)*1.15);}
+        else{const distance=s.camera.position.distanceTo(s.controls.target),half=radius*1.15*Math.max(1,1/aspect);s.camera.position.copy(center).addScaledVector(direction,distance);s.camera.top=half;s.camera.bottom=-half;s.camera.left=-half*aspect;s.camera.right=half*aspect;}
+        s.camera.zoom=1;s.controls.target.copy(center);if(object.userData.object_id)propsRef.current.onSelect?.(object.userData.object_id);
+      }else{
+        // Pan to the clicked point on the plane through the current orbit target.
+        const point=new THREE.Vector3(),plane=new THREE.Plane().setFromNormalAndCoplanarPoint(view.getWorldDirection(new THREE.Vector3()),s.controls.target);
+        if(!ray.ray.intersectPlane(plane,point))return;const shift=point.sub(s.controls.target);s.camera.position.add(shift);s.controls.target.add(shift);
+      }
+      s.camera.updateProjectionMatrix();s.controls.update();s.render();
+    };
+    let lastTap={time:0,x:0,y:0};
+    const touchFocus=(e:PointerEvent)=>{if(e.pointerType!=='touch'||Math.hypot(e.clientX-down.x,e.clientY-down.y)>6)return;const now=performance.now();if(now-lastTap.time<350&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<25){focusAt(e);lastTap.time=0;}else lastTap={time:now,x:e.clientX,y:e.clientY};};
     const pick=(e:PointerEvent)=>{
-      if(!s.model||Math.hypot(e.clientX-down.x,e.clientY-down.y)>6||propsRef.current.locked&&!propsRef.current.measuring)return;
-      const rect=renderer.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),s.camera);
+      if(e.button!==0||!s.model||Math.hypot(e.clientX-down.x,e.clientY-down.y)>6||propsRef.current.locked&&!propsRef.current.measuring)return;
+      const rect=renderer.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();const viewCamera=s.mode==='two-point'?twoPointCamera(s.camera,s.controls.target):s.camera;ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),viewCamera);
       const hit=ray.intersectObject(s.model,true).find(h=>h.object instanceof THREE.Mesh);if(!hit)return;
+      if(propsRef.current.aligning&&hit.face){
+        const normal=hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
+        if(normal.dot(s.camera.position.clone().sub(hit.point))<0)normal.negate();
+        const distance=Math.max(s.camera.position.distanceTo(s.controls.target),1);
+        s.setMode('surface',false);s.camera.up.set(0,1,0);if(Math.abs(normal.y)>.98)s.camera.up.set(0,0,-1);
+        s.controls.target.copy(hit.point);s.camera.position.copy(hit.point).addScaledVector(normal,distance);
+        if(s.camera instanceof THREE.OrthographicCamera){const half=Math.max(s.bounds.getSize(new THREE.Vector3()).length()*.65,1),aspect=rect.width/rect.height;s.camera.top=half;s.camera.bottom=-half;s.camera.left=-half*aspect;s.camera.right=half*aspect;}
+        s.camera.updateProjectionMatrix();s.controls.update();s.render();propsRef.current.onAligned?.();return;
+      }
       let object:THREE.Object3D|null=hit.object;while(object&&!object.userData.object_id)object=object.parent;
       if(!propsRef.current.measuring){if(object)propsRef.current.onSelect?.(object.userData.object_id);return;}
       let point=hit.point.clone(),snap=false,nearest=16;
       const mesh=hit.object as THREE.Mesh;const positions=mesh.geometry.getAttribute('position');
-      for(let i=0;i<positions.count;i++){const candidate=new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld),screen=candidate.clone().project(s.camera);const px=rect.left+(screen.x+1)*rect.width/2,py=rect.top+(1-screen.y)*rect.height/2;const distance=Math.hypot(px-e.clientX,py-e.clientY);if(distance<nearest){nearest=distance;point=candidate;snap=true;}}
+      for(let i=0;i<positions.count;i++){const candidate=new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld),screen=candidate.clone().project(viewCamera);const px=rect.left+(screen.x+1)*rect.width/2,py=rect.top+(1-screen.y)*rect.height/2;const distance=Math.hypot(px-e.clientX,py-e.clientY);if(distance<nearest){nearest=distance;point=candidate;snap=true;}}
       if(measurementPoints.current.length===2)clearMeasurement();measurementPoints.current.push(point);
       const radius=Math.max(s.bounds.getSize(new THREE.Vector3()).length()*.004,.025);const dot=new THREE.Mesh(new THREE.SphereGeometry(radius,12,8),new THREE.MeshBasicMaterial({color:'#d56731',depthTest:false}));dot.position.copy(point);dot.renderOrder=10;measurementGroup.current.add(dot);
       if(measurementPoints.current.length===2){const [a,b]=measurementPoints.current;const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),new THREE.LineBasicMaterial({color:'#bd5827',depthTest:false}));line.renderOrder=10;measurementGroup.current.add(line);setMeasurement(`${(a.distanceTo(b)*1000).toLocaleString('ko-KR',{maximumFractionDigits:1})} mm · 직선 거리`);}else setMeasurement(snap?'꼭짓점 선택 · 두 번째 점을 선택하세요':'표면점 선택 · 두 번째 점을 선택하세요');s.render();
     };
-    renderer.domElement.addEventListener('pointerdown',pointerDown);renderer.domElement.addEventListener('pointerup',pick);
-    return ()=>{disposed=true;resize.disconnect();s.controls.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.domElement.removeEventListener('pointerdown',pointerDown);renderer.domElement.removeEventListener('pointerup',pick);dispose(scene);renderer.dispose();renderer.domElement.remove();state.current=null;};
+    renderer.domElement.addEventListener('pointerdown',pointerDown,true);renderer.domElement.addEventListener('pointerup',pick);
+    renderer.domElement.addEventListener('dblclick',focusAt);renderer.domElement.addEventListener('pointerup',touchFocus);
+    return ()=>{disposed=true;resize.disconnect();s.controls.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.domElement.removeEventListener('pointerdown',pointerDown,true);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('dblclick',focusAt);renderer.domElement.removeEventListener('pointerup',touchFocus);dispose(scene);renderer.dispose();renderer.domElement.remove();state.current=null;};
   },[]);
 
   useEffect(()=>{
@@ -127,14 +168,14 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
     new GLTFLoader().load(props.sample.glb,gltf=>{
       if(cancelled){dispose(gltf.scene);return;}
       const previous=s.model;
-      gltf.scene.traverse(object=>{if(object instanceof THREE.Mesh){object.material=new THREE.MeshStandardMaterial({color:'#e4e8dd',roughness:.86,metalness:0,wireframe:propsRef.current.wire});const edge=new THREE.LineSegments(new THREE.EdgesGeometry(object.geometry,25),new THREE.LineBasicMaterial({color:'#838d79',transparent:true,opacity:.55}));object.add(edge);}});
+      let surfaceIndex=0;gltf.scene.traverse(object=>{if(object instanceof THREE.Mesh)prepareSurface(object,surfaceIndex++,propsRef.current.wire);});
       s.model=gltf.scene;s.scene.add(gltf.scene);s.bounds.setFromObject(gltf.scene);
       if(previous){s.scene.remove(previous);dispose(previous);}
       s.fit();setLoading(false);propsRef.current.onReady();
     },undefined,()=>{if(!cancelled){setLoading(false);propsRef.current.onError('모델을 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');}});
     return ()=>{cancelled=true;};
   },[props.sample.glb]);
-  useEffect(()=>{state.current?.setMode(props.mode);},[props.mode]);
+  useEffect(()=>{if(state.current?.mode!==props.mode)state.current?.setMode(props.mode);},[props.mode]);
   useEffect(()=>{clearMeasurement();},[props.measuring]);
   useEffect(()=>{const s=state.current;if(!s)return;s.model?.traverse(o=>{if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){let node:THREE.Object3D|null=o;while(node&&!node.userData.object_id)node=node.parent;const selected=props.target&&props.target!=='all'&&node?.userData.object_id===props.target;o.material.color.set(selected?'#c7dfaf':'#e4e8dd');}});s.render();},[props.target,loading]);
   useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});s.render();},[props.grid,props.human,props.wire,props.locked]);

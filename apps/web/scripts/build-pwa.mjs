@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-const root=path.resolve('dist');
+const root=path.resolve('dist/client');
 const entries=[];
 async function walk(dir){for(const item of await fs.readdir(dir,{withFileTypes:true})){const file=path.join(dir,item.name);if(item.isDirectory())await walk(file);else if(!['sw.js','version.json'].includes(item.name)){const bytes=await fs.readFile(file);entries.push({url:'/'+path.relative(root,file).replaceAll('\\','/'),hash:crypto.createHash('sha256').update(bytes).digest('hex')});}}}
 await walk(root);
@@ -11,7 +11,7 @@ const build=process.env.VITE_BUILD_ID || 'development';
 const html=await fs.readFile(path.join(root,'index.html'),'utf8');
 const shellBundles=entries.filter(a=>a.url.startsWith('/assets/')&&html.includes(a.url)).map(a=>a.url);
 if(build==='development')throw new Error('Production builds require VITE_BUILD_ID; use scripts/release.mjs');
-await fs.writeFile(path.join(root,'version.json'),JSON.stringify({version:'0.2.0',build,minimumSupportedVersion:'0.2.0',publishedAt:new Date().toISOString()}));
+await fs.writeFile(path.join(root,'version.json'),JSON.stringify({version:'0.3.0',build,minimumSupportedVersion:'0.2.0',publishedAt:new Date().toISOString()}));
 const sw=`const CACHE='ideation-shell-${build}';
 const ASSETS=${JSON.stringify(entries)};
 const SHELL_BUNDLES=${JSON.stringify(shellBundles)};

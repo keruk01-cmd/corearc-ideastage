@@ -1,0 +1,22 @@
+﻿{
+    "date":  "2026-12-07T13:58:14.710Z",
+    "unitTests":  28,
+    "existingBrowserTests":  15,
+    "localBrowserTests":  2,
+    "standaloneInstall":  "passed",
+    "standaloneBuild":  "passed (sandbox retry required)",
+    "realChatGPTLogin":  "NOT_VERIFIED - user action pending",
+    "realChatGPTInference":  "NOT_VERIFIED",
+    "publicRepository":  "NOT_PUBLISHED",
+    "proposedLicense":  "MIT",
+    "sourceFiles":  61,
+    "secretPatternMatches":  0,
+    "archive":  "C:\\Users\\Lenovo\\Desktop\\CODE\\corearc-ideastage\\.local\\ideation-studio-oss-candidate.tar.gz",
+    "sha256":  "bfd9b97c6bd7fb5749dc0028edabf4443e3d9fcfd1a102d47a72da6c97845ecd",
+    "nativeIPadLiDAR":  "NOT_VERIFIED",
+    "rhinoManual":  "NOT_VERIFIED",
+    "phase00Gate":  "BLOCKED",
+    "fullAIMVPGate":  "BLOCKED",
+    "originFix":  "Reproduced null Origin on no-referrer form POST; same-origin page policy; actual login button redirect and CSRF checks pass",
+    "priorArchiveStatus":  "SUPERSEDED by origin fix; use newly generated source candidate before publication"
+}

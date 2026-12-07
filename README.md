@@ -1,36 +1,62 @@
 # IDEATION STUDIO
 
-iPad 기반 건축 매스 생성·수정 앱입니다. 전체 화면 3D와 반투명 플로팅 UI,
-치수 기반 매스 생성, 대상별 높이·회전·이동·배율 수정, 변경안 비교·적용·이력,
-길이 측정, 3DM/GLB 내보내기를 제공합니다. Safari 홈 화면에 설치하는 PWA입니다.
+자연어·스케치·이미지·영상 참고로 무채색 **3D 메시 모델을 생성·수정**하는 앱입니다.
+현재 시연 환경은 PC 로컬 웹 앱이며, 사용자 내보내기는 **Rhino 8 .3dm 메시**입니다.
+GLB는 내부 뷰어와 버전 저장에 사용합니다. NURBS/Brep 자동 생성이나 스캔 재구성을 의미하지 않습니다.
 
-마크업은 수정 의도를 전달하는 스케치입니다. **현재 실제 형상 변경은 명시한 수치로
-수행하며, 자유 스케치·자연어의 AI 해석은 아직 연결하지 않았습니다.**
-CAD와 이력은 현재 기기에만 저장됩니다. 두 사용자 간 동기화는 미구현입니다.
+## 현재 기능
 
-[비공개 앱 열기](https://ideation-studio-pilot-k01.the-system-l-2135.chatgpt.site) ·
-[사용·설치·업데이트 안내](docs/PWA_PREVIEW.md)
+- 최초 ChatGPT 로그인과 하단 입력창: 텍스트, 음성 인식, 사진·영상, 직접 촬영, 스케치.
+- 모델 유무로 생성/수정을 판단. 추가·삭제 및 전체 개수/배치 수정, 원본 비교·적용·불변 버전 이력.
+- ISO/투시/2점투시, 면 정렬, 개체 더블클릭 확대·회전 중심, Rhino 방식 마우스 탐색.
+- 라이브 3D 위 스케치, 큰 썸네일과 삭제 X, 원거리 포인트 그리드 페이드.
+- Rhino 8 파일 저장 및 기기의 파일 공유 메뉴. 공유 미지원 브라우저는 다운로드 후 첨부.
 
-원본 요구사항: [개발 명세](docs/DEVELOPMENT_SPEC.md).
-현재 범위와 장애: [구현 현황](docs/IMPLEMENTATION_STATUS.md).
-대표님 배포: [iPad 설치·업데이트 설계](docs/ADR/002-ipad-delivery.md), [비용 검토](docs/COSTS.md).
+원본·초안·이력은 브라우저 IndexedDB에 보관하며 기기 간 동기화는 미구현입니다.
+인증 토큰은 서버 메모리에만 있어 서버 재시작·인증 만료 후 재로그인합니다.
+화면 자산만 업데이트할 때는 서버를 재시작할 필요가 없습니다.
 
-## 설치
+## 로컬 실행
 
-### PWA 개발
+Node.js 24와 WebGL 지원 브라우저가 필요합니다.
 
 ```powershell
 cd apps/web
 npm ci
-npm run build
-npm run preview
+npm run build:local
+npm run demo:chatgpt
 ```
 
-로컬 미리보기: http://127.0.0.1:4173. 새 터미널의 `apps/web`에서 `npm test`와
-`npx playwright test`로 검증합니다. Playwright는 설치된 Chrome을 사용합니다.
-브라우저 출력 CAD의 독립 검증은 루트에서
-`.\.venv\Scripts\python.exe scripts/check-browser-cad.py`를 실행합니다.
-E2E가 만든 `apps/web/test-results/cad/`와 아래 Python 의존성이 먼저 필요합니다.
+같은 PC에서 http://127.0.0.1:8789 를 열고 로그인합니다.
+[시연 순서·제약](docs/DEMO_THIS_WEEK.md) · [웹 개발 안내](apps/web/README.md)
+
+## 검증과 배포 범위
+
+최신 검증: Node 39개, 표시·입력 관련 브라우저 9개 시나리오 통과.
+전체 누적 검증과 미실시 항목은 [구현 현황](docs/IMPLEMENTATION_STATUS.md)에 기록합니다.
+실제 로컬 AI 요청 완료 기록은 있으나 복잡한 요청 품질 및 모든 입력 경로를 보장하지 않습니다.
+자동 테스트의 fixture는 AI 생성 결과가 아닙니다.
+
+**원래 CAD Phase 00 및 전체 AI MVP gate는 BLOCKED**입니다.
+Rhino 8 데스크톱 수동 열기, iPad 실기기·음성·공유 앱·LiDAR 검증은 남아 있습니다.
+[LiDAR 동반 앱 소스](apps/capture/README.md)는 Xcode·실기기 미검증입니다.
+
+[기존 비공개 Sites 배포](https://ideation-studio-pilot-k01.the-system-l-2135.chatgpt.site)는 과거 0.3.0입니다.
+최신 로컬 로그인/UI 변경이 반영된 원격 서비스가 아닙니다. Git push와 서비스 배포는 별개입니다.
+별도 오픈소스 공개 후보는 준비 단계이며 기존 저장소 푸시가 후보의 공개 발행을 의미하지 않습니다.
+
+## 문서
+
+- [개발 명세와 결정 우선순위](docs/DEVELOPMENT_SPEC.md)
+- [구현·검증 현황](docs/IMPLEMENTATION_STATUS.md)
+- [로그인·Rhino 출력](docs/ADR/006-login-composer-rhino-export.md)
+- [선택 문맥·추가/삭제 수정](docs/ADR/007-contextual-revision-focus.md)
+- [표면·Rhino 마우스·스케치 카드](docs/ADR/008-view-surface-mouse-sketch.md)
+- [iPad 전달 설계](docs/ADR/002-ipad-delivery.md) · [비용](docs/COSTS.md)
+
+## 과거 Phase 00 CLI — 보존 기록
+
+아래는 독립적인 초기 CAD 실험 경로이며 현재 앱 실행이나 3D 메시 생성의 전제 조건이 아닙니다.
 
 ### Phase 00 Python CLI
 

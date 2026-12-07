@@ -1,26 +1,26 @@
 {
   "origin": "https://ideation-studio-pilot-k01.the-system-l-2135.chatgpt.site",
-  "verifiedAt": "2026-12-07T10:10:06.907Z",
+  "verifiedAt": "2026-12-07T13:31:11.964Z",
   "scope": "Authenticated deployment asset integrity; does not verify interactive login or iPad installation",
   "assets": [
     {
-      "path": "/assets/geometry.worker-BwZfgJV_.js",
+      "path": "/assets/index-B79Qwhc3.js",
       "status": 200,
       "contentType": "text/javascript",
       "integrity": true,
       "validation": "sha256"
     },
     {
-      "path": "/assets/index-C6DvW_nH.js",
-      "status": 200,
-      "contentType": "text/javascript",
-      "integrity": true,
-      "validation": "sha256"
-    },
-    {
-      "path": "/assets/index-cKvKVF7q.css",
+      "path": "/assets/index-OoD2qGdF.css",
       "status": 200,
       "contentType": "text/css",
+      "integrity": true,
+      "validation": "sha256"
+    },
+    {
+      "path": "/assets/mesh.worker-DCEMuJml.js",
+      "status": 200,
+      "contentType": "text/javascript",
       "integrity": true,
       "validation": "sha256"
     },
@@ -91,11 +91,11 @@
         "contentType": "text/html",
         "moduleReferences": [
           {
-            "path": "/assets/index-C6DvW_nH.js",
+            "path": "/assets/index-B79Qwhc3.js",
             "present": true
           },
           {
-            "path": "/assets/index-cKvKVF7q.css",
+            "path": "/assets/index-OoD2qGdF.css",
             "present": true
           },
           {
