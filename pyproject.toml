@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ideation-studio"
+version = "0.1.0"
+description = "Phase 00: validated architectural CAD generation"
+requires-python = ">=3.9"
+dependencies = ["rhino3dm==8.17.0", "pydantic>=2.10,<3", "numpy>=1.26,<3", "scipy>=1.11,<2", "openai>=2,<3", "httpx>=0.27,<1", "Pillow>=10,<12"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<9"]
+
+[project.scripts]
+ideation = "ideation.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "unit": "mm",
+  "axis": "Z_UP_RH",
+  "model_type": "CAD",
+  "assumptions": [],
+  "objects": [
+    {
+      "id": "mass_001",
+      "name": "mass_001",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        12000,
+        12000,
+        4000
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation_z_deg": 0
+    }
+  ],
+  "operations": [],
+  "constraints": []
+}

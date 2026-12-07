@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "unit": "mm",
+  "axis": "Z_UP_RH",
+  "model_type": "CAD",
+  "assumptions": [],
+  "objects": [
+    {
+      "id": "outer",
+      "name": "outer",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        12000,
+        12000,
+        4000
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation_z_deg": 0
+    },
+    {
+      "id": "cutter",
+      "name": "cutter",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        4000,
+        4000,
+        4200
+      ],
+      "origin": [
+        4000,
+        4000,
+        -100
+      ],
+      "rotation_z_deg": 0
+    },
+    {
+      "id": "courtyard",
+      "name": "Courtyard",
+      "layer": "MASS",
+      "type": "boolean_difference",
+      "target_id": "outer",
+      "tool_id": "cutter"
+    }
+  ],
+  "operations": [],
+  "constraints": []
+}

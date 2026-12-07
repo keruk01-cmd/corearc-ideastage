@@ -1,0 +1,4 @@
+# Markdown hard breaks intentionally use trailing spaces.
+*.md whitespace=-blank-at-eol
+# Preserve the upstream generated Rhino module without formatting edits.
+apps/web/public/cad/rhino3dm.module.js -whitespace

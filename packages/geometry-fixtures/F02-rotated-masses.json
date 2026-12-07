@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "unit": "mm",
+  "axis": "Z_UP_RH",
+  "model_type": "CAD",
+  "assumptions": [],
+  "objects": [
+    {
+      "id": "mass_0",
+      "name": "mass_0",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        12000,
+        12000,
+        4000
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation_z_deg": 0
+    },
+    {
+      "id": "mass_1",
+      "name": "mass_1",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        12000,
+        12000,
+        4000
+      ],
+      "origin": [
+        0,
+        0,
+        4000
+      ],
+      "rotation_z_deg": 15
+    },
+    {
+      "id": "mass_2",
+      "name": "mass_2",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        12000,
+        12000,
+        4000
+      ],
+      "origin": [
+        0,
+        0,
+        8000
+      ],
+      "rotation_z_deg": 30
+    }
+  ],
+  "operations": [],
+  "constraints": []
+}

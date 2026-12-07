@@ -1,0 +1,18 @@
+{
+  "id": "appgdep_6b1685d083b0819181ada3ae4d1332f2",
+  "project_id": "appgprj_6b167543ac1081919ca33f760278325a",
+  "title": "IDEATION STUDIO",
+  "version_id": "appgprj_6b167543ac1081919ca33f760278325a~appgver_12ac04e30b8081919518002b02d2b3ae",
+  "type": "publish",
+  "status": "succeeded",
+  "url": "https://ideation-studio-pilot-k01.the-system-l-2135.chatgpt.site",
+  "has_mcp": false,
+  "screenshot_asset_pointer": null,
+  "provider_deployment_id": "release---6b167a257a888191964b5109d7dfcebb",
+  "failure_message": null,
+  "env_set_revision": 0,
+  "updated_at": "2026-12-07T10:09:34.818349+00:00",
+  "commit_sha": "86dad08e2c419425c406b1d25a298988c39b6192",
+  "build": "20261207100453256-fed6ff",
+  "access": "owner-only; second user pending"
+}

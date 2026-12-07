@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "unit": "mm",
+  "axis": "Z_UP_RH",
+  "model_type": "CAD",
+  "assumptions": [],
+  "objects": [
+    {
+      "id": "outer",
+      "name": "outer",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        12000,
+        12000,
+        8000
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation_z_deg": 0
+    },
+    {
+      "id": "void",
+      "name": "void",
+      "layer": "MASS",
+      "type": "box",
+      "size": [
+        6000,
+        6000,
+        6000
+      ],
+      "origin": [
+        3000,
+        3000,
+        1000
+      ],
+      "rotation_z_deg": 0
+    },
+    {
+      "id": "hollow",
+      "name": "Internal void",
+      "layer": "MASS",
+      "type": "boolean_difference",
+      "target_id": "outer",
+      "tool_id": "void"
+    }
+  ],
+  "operations": [],
+  "constraints": []
+}

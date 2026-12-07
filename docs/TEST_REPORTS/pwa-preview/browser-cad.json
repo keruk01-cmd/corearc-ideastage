@@ -1,0 +1,51 @@
+{
+  "stable_object_id": true,
+  "versions": [
+    {
+      "version": "original",
+      "cad_valid_solid": true,
+      "units": "mm",
+      "bounds_mm": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          12000.0,
+          10000.0,
+          4000.0
+        ]
+      ],
+      "mesh_vertices_match_cad": true
+    },
+    {
+      "version": "revised",
+      "cad_valid_solid": true,
+      "units": "mm",
+      "bounds_mm": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          12000.0,
+          10000.0,
+          6000.0
+        ]
+      ],
+      "mesh_vertices_match_cad": true
+    },
+    {
+      "version": "targeted",
+      "only_selected_object_moved_mm": [
+        1000,
+        0,
+        0
+      ],
+      "unselected_objects_unchanged": true,
+      "mesh_vertices_match_cad": true
+    }
+  ]
+}

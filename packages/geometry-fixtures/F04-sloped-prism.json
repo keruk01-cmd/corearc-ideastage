@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "unit": "mm",
+  "axis": "Z_UP_RH",
+  "model_type": "CAD",
+  "assumptions": [],
+  "objects": [
+    {
+      "id": "profile",
+      "name": "Sloped roof profile",
+      "layer": "PROFILE",
+      "type": "planar_profile",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          12000,
+          0,
+          0
+        ],
+        [
+          12000,
+          0,
+          6000
+        ],
+        [
+          0,
+          0,
+          4000
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "wedge",
+      "name": "Sloped roof prism",
+      "layer": "MASS",
+      "type": "extrude",
+      "profile_id": "profile",
+      "height": 8000,
+      "cap": true
+    }
+  ],
+  "operations": [],
+  "constraints": []
+}

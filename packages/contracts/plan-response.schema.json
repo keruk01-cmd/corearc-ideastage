@@ -1,0 +1,600 @@
+{
+  "$defs": {
+    "Boolean": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "pattern": "^[A-Za-z0-9_-]{1,60}$",
+          "title": "Layer",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "boolean_difference",
+            "boolean_union",
+            "boolean_intersection"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "target_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Target Id",
+          "type": "string"
+        },
+        "tool_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Tool Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "type",
+        "target_id",
+        "tool_id"
+      ],
+      "title": "Boolean",
+      "type": "object"
+    },
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "pattern": "^[A-Za-z0-9_-]{1,60}$",
+          "title": "Layer",
+          "type": "string"
+        },
+        "type": {
+          "const": "box",
+          "title": "Type",
+          "type": "string"
+        },
+        "size": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 10000000.0,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Size",
+          "type": "array"
+        },
+        "origin": {
+          "items": {
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Origin",
+          "type": "array"
+        },
+        "rotation_z_deg": {
+          "maximum": 10000000.0,
+          "minimum": -10000000.0,
+          "title": "Rotation Z Deg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "type",
+        "size",
+        "origin",
+        "rotation_z_deg"
+      ],
+      "title": "Box",
+      "type": "object"
+    },
+    "Constraint": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "overall_height_mm",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000000.0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "title": "Constraint",
+      "type": "object"
+    },
+    "Cylinder": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "pattern": "^[A-Za-z0-9_-]{1,60}$",
+          "title": "Layer",
+          "type": "string"
+        },
+        "type": {
+          "const": "cylinder",
+          "title": "Type",
+          "type": "string"
+        },
+        "radius": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000000.0,
+          "title": "Radius",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000000.0,
+          "title": "Height",
+          "type": "number"
+        },
+        "origin": {
+          "items": {
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Origin",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "type",
+        "radius",
+        "height",
+        "origin"
+      ],
+      "title": "Cylinder",
+      "type": "object"
+    },
+    "DesignIR": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "unit": {
+          "const": "mm",
+          "title": "Unit",
+          "type": "string"
+        },
+        "axis": {
+          "const": "Z_UP_RH",
+          "title": "Axis",
+          "type": "string"
+        },
+        "model_type": {
+          "const": "CAD",
+          "title": "Model Type",
+          "type": "string"
+        },
+        "assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "objects": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Box"
+              },
+              {
+                "$ref": "#/$defs/Cylinder"
+              },
+              {
+                "$ref": "#/$defs/Sphere"
+              },
+              {
+                "$ref": "#/$defs/Profile"
+              },
+              {
+                "$ref": "#/$defs/Extrude"
+              },
+              {
+                "$ref": "#/$defs/Boolean"
+              },
+              {
+                "$ref": "#/$defs/Loft"
+              }
+            ]
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Objects",
+          "type": "array"
+        },
+        "operations": {
+          "items": {
+            "$ref": "#/$defs/Transform"
+          },
+          "maxItems": 100,
+          "title": "Operations",
+          "type": "array"
+        },
+        "constraints": {
+          "items": {
+            "$ref": "#/$defs/Constraint"
+          },
+          "maxItems": 20,
+          "title": "Constraints",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "unit",
+        "axis",
+        "model_type",
+        "assumptions",
+        "objects",
+        "operations",
+        "constraints"
+      ],
+      "title": "DesignIR",
+      "type": "object"
+    },
+    "Extrude": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "pattern": "^[A-Za-z0-9_-]{1,60}$",
+          "title": "Layer",
+          "type": "string"
+        },
+        "type": {
+          "const": "extrude",
+          "title": "Type",
+          "type": "string"
+        },
+        "profile_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000000.0,
+          "title": "Height",
+          "type": "number"
+        },
+        "cap": {
+          "const": true,
+          "title": "Cap",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "type",
+        "profile_id",
+        "height",
+        "cap"
+      ],
+      "title": "Extrude",
+      "type": "object"
+    },
+    "Loft": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "pattern": "^[A-Za-z0-9_-]{1,60}$",
+          "title": "Layer",
+          "type": "string"
+        },
+        "type": {
+          "const": "loft",
+          "title": "Type",
+          "type": "string"
+        },
+        "profile_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_-]{1,80}$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "minItems": 2,
+          "title": "Profile Ids",
+          "type": "array"
+        },
+        "closed": {
+          "title": "Closed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "type",
+        "profile_ids",
+        "closed"
+      ],
+      "title": "Loft",
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "pattern": "^[A-Za-z0-9_-]{1,60}$",
+          "title": "Layer",
+          "type": "string"
+        },
+        "type": {
+          "const": "planar_profile",
+          "title": "Type",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "maxItems": 65,
+          "minItems": 4,
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "type",
+        "points"
+      ],
+      "title": "Profile",
+      "type": "object"
+    },
+    "Sphere": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "pattern": "^[A-Za-z0-9_-]{1,60}$",
+          "title": "Layer",
+          "type": "string"
+        },
+        "type": {
+          "const": "sphere",
+          "title": "Type",
+          "type": "string"
+        },
+        "radius": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000000.0,
+          "title": "Radius",
+          "type": "number"
+        },
+        "origin": {
+          "items": {
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Origin",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "type",
+        "radius",
+        "origin"
+      ],
+      "title": "Sphere",
+      "type": "object"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "transform",
+          "title": "Op",
+          "type": "string"
+        },
+        "target_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,80}$",
+          "title": "Target Id",
+          "type": "string"
+        },
+        "translation_mm": {
+          "items": {
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Translation Mm",
+          "type": "array"
+        },
+        "rotation_z_deg": {
+          "maximum": 10000000.0,
+          "minimum": -10000000.0,
+          "title": "Rotation Z Deg",
+          "type": "number"
+        },
+        "pivot_mm": {
+          "items": {
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Pivot Mm",
+          "type": "array"
+        },
+        "scale": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Scale",
+          "type": "number"
+        }
+      },
+      "required": [
+        "op",
+        "target_id",
+        "translation_mm",
+        "rotation_z_deg",
+        "pivot_mm",
+        "scale"
+      ],
+      "title": "Transform",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "enum": [
+        "plan",
+        "needs_clarification",
+        "unsupported"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "questions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Questions",
+      "type": "array"
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DesignIR"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "status",
+    "summary",
+    "questions",
+    "plan"
+  ],
+  "title": "PlanResponse",
+  "type": "object"
+}

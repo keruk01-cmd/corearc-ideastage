@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "unit": "mm",
+  "axis": "Z_UP_RH",
+  "model_type": "CAD",
+  "assumptions": [],
+  "objects": [
+    {
+      "id": "p0",
+      "name": "p0",
+      "layer": "PROFILE",
+      "type": "planar_profile",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          12000,
+          0,
+          0
+        ],
+        [
+          12000,
+          12000,
+          0
+        ],
+        [
+          0,
+          12000,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "p1",
+      "name": "p1",
+      "layer": "PROFILE",
+      "type": "planar_profile",
+      "points": [
+        [
+          0,
+          0,
+          4000
+        ],
+        [
+          8000,
+          0,
+          4000
+        ],
+        [
+          8000,
+          10000,
+          4000
+        ],
+        [
+          0,
+          10000,
+          4000
+        ],
+        [
+          0,
+          0,
+          4000
+        ]
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "p2",
+      "layer": "PROFILE",
+      "type": "planar_profile",
+      "points": [
+        [
+          0,
+          0,
+          8000
+        ],
+        [
+          10000,
+          0,
+          8000
+        ],
+        [
+          10000,
+          8000,
+          8000
+        ],
+        [
+          0,
+          8000,
+          8000
+        ],
+        [
+          0,
+          0,
+          8000
+        ]
+      ]
+    },
+    {
+      "id": "loft",
+      "name": "Three sections",
+      "layer": "MASS",
+      "type": "loft",
+      "profile_ids": [
+        "p0",
+        "p1",
+        "p2"
+      ],
+      "closed": false
+    }
+  ],
+  "operations": [],
+  "constraints": []
+}

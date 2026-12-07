@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.local/
+.sites-checkout/
+*.tsbuildinfo
+test-results/
+test-results-focused/
+test-results-targeted/
+playwright-report/
+.env
+.env.*

@@ -1,0 +1,58 @@
+{
+  "python": "3.9.10",
+  "platform": "Windows",
+  "dependencies": {
+    "rhino3dm": "8.17.0",
+    "pydantic": "2.13.5",
+    "numpy": "2.0.2",
+    "scipy": "1.13.1",
+    "openai": "2.48.0",
+    "pytest": "8.4.2"
+  },
+  "provider": "explicit_ir",
+  "live_ai_tested": false,
+  "live_compute_tested": false,
+  "rhino_manual_edit": "NOT_VERIFIED",
+  "phase00_gate": "BLOCKED",
+  "fixtures": [
+    {
+      "fixture": "F01-box",
+      "status": "PASS",
+      "path": "output/samples/F01-box/8b1e9a12-d367-415e-8b10-efb008c74a8f",
+      "max_bounds_error_mm": 0.0
+    },
+    {
+      "fixture": "F02-rotated-masses",
+      "status": "PASS",
+      "path": "output/samples/F02-rotated-masses/34701327-9c2d-49ec-8a5b-c3bb36c1c929",
+      "max_bounds_error_mm": 0.0005287322455842514
+    },
+    {
+      "fixture": "F03-courtyard",
+      "status": "BLOCKED",
+      "error_code": "BLOCKED_COMPUTE"
+    },
+    {
+      "fixture": "F04-sloped-prism",
+      "status": "PASS",
+      "path": "output/samples/F04-sloped-prism/42c399a4-be63-4d98-b738-ce9ee5fb2e07",
+      "max_bounds_error_mm": 0.0
+    },
+    {
+      "fixture": "F05-loft",
+      "status": "BLOCKED",
+      "error_code": "BLOCKED_COMPUTE"
+    },
+    {
+      "fixture": "F08-scale-and-move",
+      "status": "PASS",
+      "path": "output/samples/F08-scale-and-move/7fb855ce-32d5-435b-96b3-113f2170b0c7",
+      "max_bounds_error_mm": 0.0
+    },
+    {
+      "fixture": "F09-courtyard-void",
+      "status": "BLOCKED",
+      "error_code": "BLOCKED_COMPUTE"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {decideUpdate} from '../src/update-policy.mjs';
+const base={available:true,dirty:false,saving:false,online:true,otherClients:false,attempted:false};
+test('safe idle launch applies a prepared update',()=>assert.equal(decideUpdate(base),'apply'));
+test('unsaved text or markup prevents reload',()=>assert.equal(decideUpdate({...base,dirty:true}),'waiting'));
+test('pending IndexedDB transaction prevents reload',()=>assert.equal(decideUpdate({...base,saving:true}),'waiting'));
+test('other app windows prevent activation',()=>assert.equal(decideUpdate({...base,otherClients:true}),'waiting'));
+test('failed activation does not auto-reload forever',()=>assert.equal(decideUpdate({...base,attempted:true}),'manual'));
+test('offline never claims latest',()=>assert.equal(decideUpdate({...base,online:false}),'offline'));

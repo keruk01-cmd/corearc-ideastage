@@ -1,0 +1,46 @@
+[
+  {
+    "id": "F01-box",
+    "title": "첫 번째 매스",
+    "description": "기본 볼륨",
+    "caption": "12 × 12 × 4 m",
+    "objectCount": 1,
+    "glb": "/samples/F01-box/model.glb",
+    "cad": "/samples/F01-box/model.3dm",
+    "manifest": "/samples/F01-box/manifest.json",
+    "provenance": "검증용 CAD 샘플 · AI 생성 아님"
+  },
+  {
+    "id": "F02-rotated-masses",
+    "title": "엇갈린 세 개의 층",
+    "description": "회전 매스 스터디",
+    "caption": "각 층 15° 회전",
+    "objectCount": 3,
+    "glb": "/samples/F02-rotated-masses/model.glb",
+    "cad": "/samples/F02-rotated-masses/model.3dm",
+    "manifest": "/samples/F02-rotated-masses/manifest.json",
+    "provenance": "검증용 CAD 샘플 · AI 생성 아님"
+  },
+  {
+    "id": "F04-sloped-prism",
+    "title": "빛을 향한 지붕",
+    "description": "경사 지붕 스터디",
+    "caption": "지붕 높이 4–6 m",
+    "objectCount": 1,
+    "glb": "/samples/F04-sloped-prism/model.glb",
+    "cad": "/samples/F04-sloped-prism/model.3dm",
+    "manifest": "/samples/F04-sloped-prism/manifest.json",
+    "provenance": "검증용 CAD 샘플 · AI 생성 아님"
+  },
+  {
+    "id": "F08-scale-and-move",
+    "title": "떠 있는 볼륨",
+    "description": "스케일 스터디",
+    "caption": "2배 크기 · 1.5 m 상승",
+    "objectCount": 1,
+    "glb": "/samples/F08-scale-and-move/model.glb",
+    "cad": "/samples/F08-scale-and-move/model.3dm",
+    "manifest": "/samples/F08-scale-and-move/manifest.json",
+    "provenance": "검증용 CAD 샘플 · AI 생성 아님"
+  }
+]

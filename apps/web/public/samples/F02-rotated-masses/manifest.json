@@ -1,0 +1,70 @@
+{
+  "version_id": "34701327-9c2d-49ec-8a5b-c3bb36c1c929",
+  "cad_unit": "mm",
+  "cad_axis": "Z_UP_RH",
+  "glb_unit": "m",
+  "glb_axis": "Y_UP_RH",
+  "scale_factor": 1,
+  "objects": [
+    {
+      "object_id": "a5032c88-366f-5a49-bb92-f8362791d75a",
+      "cad_guid": "a5032c88-366f-5a49-bb92-f8362791d75a",
+      "glb_node": 0,
+      "bounds_mm": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          12000.0,
+          12000.0,
+          4000.0
+        ]
+      ],
+      "is_solid": true,
+      "mesh_triangles": 12,
+      "tessellation": "exact_convex_planar"
+    },
+    {
+      "object_id": "17e77ef9-3c49-5d9a-bffc-c7b7c3717f6b",
+      "cad_guid": "17e77ef9-3c49-5d9a-bffc-c7b7c3717f6b",
+      "glb_node": 1,
+      "bounds_mm": [
+        [
+          -3105.828541230249,
+          0.0,
+          4000.0
+        ],
+        [
+          11591.10991546882,
+          14696.938456699068,
+          8000.0
+        ]
+      ],
+      "is_solid": true,
+      "mesh_triangles": 12,
+      "tessellation": "exact_convex_planar"
+    },
+    {
+      "object_id": "4f3a4de2-2101-5f75-906c-fda8fadfe375",
+      "cad_guid": "4f3a4de2-2101-5f75-906c-fda8fadfe375",
+      "glb_node": 2,
+      "bounds_mm": [
+        [
+          -5999.999999999999,
+          0.0,
+          8000.0
+        ],
+        [
+          10392.304845413264,
+          16392.304845413262,
+          12000.0
+        ]
+      ],
+      "is_solid": true,
+      "mesh_triangles": 12,
+      "tessellation": "exact_convex_planar"
+    }
+  ]
+}

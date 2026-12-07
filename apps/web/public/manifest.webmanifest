@@ -1,0 +1,11 @@
+{
+  "id": "/", "name": "IDEATION STUDIO", "short_name": "Ideation",
+  "description": "건축의 첫 생각을 입체로", "lang": "ko",
+  "start_url": "/?source=homescreen", "scope": "/", "display": "standalone",
+  "background_color": "#f5f6f3", "theme_color": "#181c19",
+  "icons": [
+    {"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/icons/icon-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

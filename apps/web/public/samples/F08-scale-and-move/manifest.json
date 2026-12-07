@@ -1,0 +1,30 @@
+{
+  "version_id": "7fb855ce-32d5-435b-96b3-113f2170b0c7",
+  "cad_unit": "mm",
+  "cad_axis": "Z_UP_RH",
+  "glb_unit": "m",
+  "glb_axis": "Y_UP_RH",
+  "scale_factor": 2,
+  "objects": [
+    {
+      "object_id": "c55f7c72-c777-5252-a6ab-fd32b3643cf7",
+      "cad_guid": "c55f7c72-c777-5252-a6ab-fd32b3643cf7",
+      "glb_node": 0,
+      "bounds_mm": [
+        [
+          0.0,
+          0.0,
+          1500.0
+        ],
+        [
+          24000.0,
+          24000.0,
+          9500.0
+        ]
+      ],
+      "is_solid": true,
+      "mesh_triangles": 12,
+      "tessellation": "exact_convex_planar"
+    }
+  ]
+}
