@@ -1,4 +1,5 @@
 // Local public OAuth client. Tokens stay in process memory; never in the PWA.
+import {orderedModels,defaultModel} from '../src/model-catalog.mjs';
 import {randomBytes, createHash} from 'node:crypto';
 import {createRemoteJWKSet, jwtVerify} from 'jose';
 const issuer = 'https://auth.openai.com';
@@ -52,8 +53,8 @@ export class ChatGPTAuth {
     await this.saveRegistration(this.registration);
     // Deliberately do not persist access/refresh/ID tokens in this demo runtime.
     this.credentials = {accessToken: tokens.access_token, email: payload.email || 'ChatGPT 계정', expiresAt: Date.now() + tokens.expires_in * 1000};
-    this.models = models;
-    this.model = models.find(m => m.id === 'gpt-6.1-terra')?.id || models[0].id;
+    this.models = orderedModels(models);
+    this.model = defaultModel(models);
   }
   select(model) { if (!this.models.some(m => m.id === model)) throw Error('model'); this.model = model; }
   accessToken() { if (!this.status().connected) throw Error('login_required'); return this.credentials.accessToken; }

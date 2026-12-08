@@ -4,7 +4,7 @@
 
 오픈소스/로컬 OAuth로 사용자가 동의한 ChatGPT 계정 한도를 사용하는 시연판을 추가했다.
 해당 경로는 기존 API 키/잔액을 사용하지 않는다. 계정 자격·모델·사용 한도는 OpenAI가 결정한다.
-로컬 시연 상한 20회(실패 포함), 동시 1회, 자동 재시도 없음. SSE 경로에서는 지원하지 않는
+2026-12-08: 개인 ChatGPT 경로의 앱 자체 20회 상한 제거([ADR 009](ADR/009-model-picker-shadows-presets.md)). 동시 1회, 자동 재시도 없음. SSE 경로에서는 지원하지 않는
 출력 토큰 상한 필드를 제거했으므로 요청당 6,000토큰 제한을 보장하지 않는다.
 실제 OAuth 로그인·생성은 미검증이며 추가 유료 크레딧 구매나 충전을 수행하지 않았다.
 참고: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations

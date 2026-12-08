@@ -1,3 +1,5 @@
+최우선 전달 요구: [ADR 011](ADR/011-company-managed-ai.md) — corearc.kr/ideastage의 iPad 웹앱, 사용자 로그인 없음, 개발자가 회사 AI 자격증명을 서버에 연결하고 원격 업데이트. 개인 로그인 필수였던 ADR 010을 대체한다. 회사 자격증명과 실제 추론 검증은 별도다.
+
 최신 표시/입력: [ADR 008](ADR/008-view-surface-mouse-sketch.md) — Rhino 마우스, 표면 표시 안정화, 큰 스케치 썸네일과 우측 상단 삭제 X.
 
 최신 수정 흐름: [ADR 007](ADR/007-contextual-revision-focus.md) — 선택은 문맥 힌트, 개수·배치 요청은 전체 수정 가능. 추가·삭제 지원. 더블클릭 탐색, 스케치 썸네일, 음성은 텍스트만 표시.

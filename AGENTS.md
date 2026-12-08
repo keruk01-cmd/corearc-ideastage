@@ -1,7 +1,17 @@
-﻿# IDEATION STUDIO
+# IDEATION STUDIO
 
 Read docs/DEVELOPMENT_SPEC.md and docs/IMPLEMENTATION_STATUS.md before changes.
-Latest user decisions in ADR 003-008 supersede historical CAD/UI requirements.
+Latest user decisions in ADR 003-011 supersede historical CAD/UI requirements.
+
+Latest override: ADR 011 — no end-user login. Developer connects company AI
+credentials on the server; users open the iPad web app directly. See ADR 011. Credential availability and live
+inference must be verified separately; do not assume subscription equals API credit.
+
+## Non-negotiable delivery decisions — 2026-12-08
+
+- The product MUST run on the representative's iPad as a web app/PWA at https://corearc.kr/ideastage.
+- The developer must be able to deploy updates remotely without reinstalling a PC app for the user. Preserve unsaved work during updates.
+- The PC loopback demo is only a development artifact, NOT the delivery target. Do not offer a PC download page as completion of the iPad deployment task.
 
 ## Product and delivery
 

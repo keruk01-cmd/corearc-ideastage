@@ -8,5 +8,34 @@ function db(){return localDatabase(':memory:');}
 test('ChatGPT plan uses SSE without unsupported output cap and validates completed plan',async()=>{const DB=db();try{const r=await handleAPI(request(),{DB,OPENAI_API_KEY:'fixture-oauth-token',CHATGPT_PLAN:true,OPENAI_MODEL:'fixture-model'},{fetchImpl:async(url,options)=>{const body=JSON.parse(options.body);assert.equal(body.stream,true);assert.equal(body.store,false);assert.equal(body.model,'fixture-model');assert.ok(!('max_output_tokens' in body));return new Response('data: '+JSON.stringify({type:'response.completed',response:{status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]}})+'\n\n');}});assert.equal(r.status,200);assert.deepEqual((await r.json()).plan,plan);}finally{DB.close();}});
 test('authentication, same origin and missing key fail before provider calls',async()=>{let count=0;const options={fetchImpl:async()=>{count++;throw Error();}},env={};const r=request();r.headers.delete('oai-authenticated-user-id');assert.equal((await handleAPI(r,env,options)).status,401);assert.equal((await handleAPI(request(undefined,{origin:'https://evil.local'}),env,options)).status,403);assert.equal((await handleAPI(request(),env,options)).status,503);assert.equal(count,0);});
 test('input boundaries and selection scope enforced server-side',()=>{assert.throws(()=>validateInput({requestId:'x',prompt:'a'}));assert.throws(()=>validatePlan({...plan,objects:[],edits:[{target:'other',operation:'scale',value:2,object:null}]},{current:[{id:'one'}],target:'one'}));});
+
+test('style presets are allowlisted and passed as context without replacing the prompt',async()=>{
+ const input={requestId:crypto.randomUUID(),prompt:'keep this prompt',images:[],current:[],target:'all',stylePreset:'organic'};
+ assert.equal(validateInput(input).stylePreset,'organic');assert.throws(()=>validateInput({...input,stylePreset:'untrusted style instruction'}));
+ const DB=db();try{
+  const r=request();const req=new Request(r,{body:JSON.stringify(input)});
+  const result=await handleAPI(req,{DB,OPENAI_API_KEY:'test-double'},{fetchImpl:async(_,options)=>{
+   const body=JSON.parse(options.body),text=body.input[0].content[0].text;assert.ok(text.startsWith('keep this prompt\n'));assert.ok(text.includes('organic'));
+   return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]});
+  }});assert.equal(result.status,200);
+ }finally{DB.close();}
+});
 test('20-call durable cap, duplicate protection and token accounting',async()=>{const DB=db(),env={DB,OPENAI_API_KEY:'test-double-not-a-secret'};let calls=0;const options={fetchImpl:async()=>{calls++;return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}],usage:{input_tokens:20,output_tokens:30}});}};try{const id=crypto.randomUUID();assert.equal((await handleAPI(request(id),env,options)).status,200);assert.equal((await handleAPI(request(id),env,options)).status,409);for(let i=1;i<20;i++)assert.equal((await handleAPI(request(),env,options)).status,200);assert.equal((await handleAPI(request(),env,options)).status,429);assert.equal(calls,20);const row=await DB.prepare('SELECT used FROM ai_budget WHERE id=?').bind(1).first();assert.equal(row.used,20);}finally{DB.close();}});
 test('provider failure consumes one attempt, no automatic retry or fixture fallback',async()=>{const DB=db();let calls=0;try{const r=await handleAPI(request(),{DB,OPENAI_API_KEY:'test-double'},{fetchImpl:async()=>{calls++;return new Response('secret provider details',{status:401});}});assert.equal(r.status,502);assert.ok(!(await r.text()).includes('secret provider'));assert.equal(calls,1);assert.equal((await DB.prepare('SELECT busy_until FROM ai_budget WHERE id=?').bind(1).first()).busy_until,0);}finally{DB.close();}});
+
+test('personal ChatGPT passes 20 calls while retaining duplicates and concurrent request protection',async()=>{
+ const DB=db(),env={DB,OPENAI_API_KEY:'fixture-token',CHATGPT_PLAN:true,OPENAI_MODEL:'gpt-6.2-astra'};let calls=0;
+ const options={fetchImpl:async()=>{calls++;return new Response('data: '+JSON.stringify({type:'response.completed',response:{status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]}})+'\n\n');}};
+ try{
+  // Existing trial exhaustion must not prevent personal-token requests.
+  await DB.prepare('INSERT INTO ai_budget (id,used) VALUES (?,?)').bind(1,20).run();
+  const id=crypto.randomUUID();
+  for(let i=0;i<25;i++){const r=await handleAPI(request(i===0?id:undefined),env,options);assert.equal(r.status,200);assert.equal((await r.json()).remaining,null);}
+  assert.equal((await handleAPI(request(id),env,options)).status,409);
+  await DB.prepare('UPDATE ai_budget SET busy_until=? WHERE id=?').bind(Date.now()+60000,2).run();
+  const blocked=await handleAPI(request(),env,options);assert.equal(blocked.status,429);assert.ok(!(await blocked.text()).includes('20'));
+  assert.equal(calls,25);
+  const status=await handleAPI(new Request('https://test.local/api/model-status',{headers:{'oai-authenticated-user-id':'tester'}}),env);
+  assert.equal((await status.json()).trialLimit,null);
+ }finally{DB.close();}
+});

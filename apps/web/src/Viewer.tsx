@@ -4,11 +4,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {twoPointCamera} from './two-point.mjs';
 import {navigationAction,orbitMouseAction} from './view-navigation.mjs';
+import {createShadows} from './view-shadows.mjs';
 import {prepareSurface,updateDepthRange} from './view-surface.mjs';
 import type { CameraState, Sample, ViewerHandle, ViewMode } from './types';
 
-type Props = { sample: Sample; mode: ViewMode; grid: boolean; human: boolean; wire: boolean; locked: boolean; aligning?:boolean; onAligned?:()=>void; measuring?:boolean; target?:string; onSelect?:(id:string)=>void; onReady: () => void; onError: (message: string) => void };
-type SceneState = { mode: ViewMode; renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; controls: OrbitControls; model?: THREE.Group; grid: THREE.Points; human: THREE.Group; bounds: THREE.Box3; render: () => void; setMode: (mode: ViewMode, fit?: boolean) => void; fit: () => void };
+type Props = { sample: Sample; mode: ViewMode; grid: boolean; human: boolean; wire: boolean; shadows?:boolean; locked: boolean; aligning?:boolean; onAligned?:()=>void; measuring?:boolean; target?:string; onSelect?:(id:string)=>void; onReady: () => void; onError: (message: string) => void };
+type SceneState = { mode: ViewMode; renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; controls: OrbitControls; model?: THREE.Group; grid: THREE.Points; human: THREE.Group; bounds: THREE.Box3; shadows:ReturnType<typeof createShadows>; render: () => void; setMode: (mode: ViewMode, fit?: boolean) => void; fit: () => void };
 
 function dispose(group: THREE.Object3D) {
   group.traverse(object => { const mesh = object as THREE.Mesh; mesh.geometry?.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose()); });
@@ -53,6 +54,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
     scene.add(measurementGroup.current);
     scene.add(new THREE.HemisphereLight('#ffffff', '#85917b', 2.7));
     const sun = new THREE.DirectionalLight('#ffffff', 3.2); sun.position.set(-15,30,20); scene.add(sun);
+    const shadows=createShadows(renderer,scene,sun);
     const camera = new THREE.PerspectiveCamera(38,1,.01,10000);
     const controls = new OrbitControls(camera,renderer.domElement);
     controls.enableDamping = false; controls.maxDistance = 1200; controls.minDistance = .2;
@@ -62,7 +64,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
     const human = humanFigure(); scene.add(human);
     let currentSpacing = 0;
     let disposed = false;
-    const s: SceneState = { mode:props.mode,renderer,scene,camera,controls,grid:dotGrid,human,bounds:new THREE.Box3(new THREE.Vector3(0,0,-12),new THREE.Vector3(12,12,0)),
+    const s: SceneState = { mode:props.mode,renderer,scene,camera,controls,shadows,grid:dotGrid,human,bounds:new THREE.Box3(new THREE.Vector3(0,0,-12),new THREE.Vector3(12,12,0)),
       render: () => {
         if (disposed) return;
         updateDepthRange(s.camera,s.bounds,s.controls.target);
@@ -160,7 +162,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
     };
     renderer.domElement.addEventListener('pointerdown',pointerDown,true);renderer.domElement.addEventListener('pointerup',pick);
     renderer.domElement.addEventListener('dblclick',focusAt);renderer.domElement.addEventListener('pointerup',touchFocus);
-    return ()=>{disposed=true;resize.disconnect();s.controls.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.domElement.removeEventListener('pointerdown',pointerDown,true);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('dblclick',focusAt);renderer.domElement.removeEventListener('pointerup',touchFocus);dispose(scene);renderer.dispose();renderer.domElement.remove();state.current=null;};
+    return ()=>{disposed=true;resize.disconnect();s.controls.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.domElement.removeEventListener('pointerdown',pointerDown,true);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('dblclick',focusAt);renderer.domElement.removeEventListener('pointerup',touchFocus);shadows.dispose();dispose(scene);renderer.dispose();renderer.domElement.remove();state.current=null;};
   },[]);
 
   useEffect(()=>{
@@ -170,6 +172,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
       const previous=s.model;
       let surfaceIndex=0;gltf.scene.traverse(object=>{if(object instanceof THREE.Mesh)prepareSurface(object,surfaceIndex++,propsRef.current.wire);});
       s.model=gltf.scene;s.scene.add(gltf.scene);s.bounds.setFromObject(gltf.scene);
+      s.shadows.update(s.bounds,s.model,propsRef.current.shadows!==false&&!propsRef.current.wire);
       if(previous){s.scene.remove(previous);dispose(previous);}
       s.fit();setLoading(false);propsRef.current.onReady();
     },undefined,()=>{if(!cancelled){setLoading(false);propsRef.current.onError('모델을 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');}});
@@ -178,6 +181,6 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
   useEffect(()=>{if(state.current?.mode!==props.mode)state.current?.setMode(props.mode);},[props.mode]);
   useEffect(()=>{clearMeasurement();},[props.measuring]);
   useEffect(()=>{const s=state.current;if(!s)return;s.model?.traverse(o=>{if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){let node:THREE.Object3D|null=o;while(node&&!node.userData.object_id)node=node.parent;const selected=props.target&&props.target!=='all'&&node?.userData.object_id===props.target;o.material.color.set(selected?'#c7dfaf':'#e4e8dd');}});s.render();},[props.target,loading]);
-  useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});s.render();},[props.grid,props.human,props.wire,props.locked]);
+  useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});s.shadows.update(s.bounds,s.model,props.shadows!==false&&!props.wire);s.render();},[props.grid,props.human,props.wire,props.locked,props.shadows]);
   return <div className="viewer" ref={host} data-testid="viewer"><div className="grid-label">{props.grid ? `${spacing >= 1 ? `${spacing} m` : `${spacing*1000} mm`}` : ''}</div>{props.measuring&&<div className="measurement-label glass" role="status">{measurement||'모델 위의 두 점을 선택하세요'}</div>}{loading && <div className="viewer-loading"><span className="spinner"/>모델 불러오는 중</div>}</div>;
 });
