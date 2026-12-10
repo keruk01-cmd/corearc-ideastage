@@ -2,6 +2,8 @@ import {workspaceKey,studioFetch} from './hosted';
 import {useEffect,useRef,useState} from 'react';
 import {SquarePen,MessageSquare,Menu,Focus,Layers3,Pencil,Ruler,Upload,X,Hand,Undo2,Redo2,Maximize,Settings2,History,Check,Box,Camera} from 'lucide-react';
 import {chatGroups} from './chatGroups';
+import ViewPanel from './ViewPanel';
+import {defaultFinish,type Finishes,type Finish,finishes as finishPresets} from './finishes';
 import Viewer from './Viewer';
 import ModelExport from './ModelExport';
 import VersionHistory,{chronologicalVersions} from './VersionHistory';
@@ -21,14 +23,17 @@ import './studio.css';
 const empty=():Note=>({text:'',strokes:[],updatedAt:''});
 type Panel='library'|'history'|'export'|'settings'|null;
 const panelNames={library:'라이브러리',history:'버전 이력',export:'내보내기',settings:'설정'};
-const modes:{value:ViewMode;label:string}[]=[{value:'iso',label:'ISO'},{value:'perspective',label:'투시'},{value:'two-point',label:'2점투시'}];
 export default function App(){
  const [samples,setSamples]=useState<Sample[]>([]),[versions,setVersions]=useState<ModelVersion[]>([]),[selected,setSelected]=useState('');
  const [panel,setPanel]=useState<Panel>(null),[install,setInstall]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState('');
  const [shadows,setShadows]=useState(true);
  const [menu,setMenu]=useState(false),[aligning,setAligning]=useState(false);
- const [mode,setMode]=useState<ViewMode>('iso'),[grid,setGrid]=useState(true),[human,setHuman]=useState(false),[wire,setWire]=useState(false),[marking,setMarking]=useState(false),[measuring,setMeasuring]=useState(false);
+ const [mode,setMode]=useState<ViewMode>('iso'),[grid,setGrid]=useState(true),[human,setHuman]=useState(true),[wire,setWire]=useState(false),[marking,setMarking]=useState(false),[measuring,setMeasuring]=useState(false);
  const [note,setNote]=useState<Note>(empty),[noteLoading,setNoteLoading]=useState(true),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false),[busy,setBusy]=useState(false),[redo,setRedo]=useState<Stroke[]>([]);
+ const [fov,setFov]=useState(38),[azimuth,setAzimuth]=useState(304),[elevation,setElevation]=useState(48),[edges,setEdges]=useState(false);
+ const [appearance,setAppearance]=useState<Record<string,Finishes>>(()=>{try{return JSON.parse(localStorage.getItem(workspaceKey('ideation-finishes'))||'{}');}catch{return {};}});
+ const materials=appearance[selected]||{};
+ const saveFinishes=(id:string,value:Finishes)=>{const next={...appearance,[id]:value};setAppearance(next);try{localStorage.setItem(workspaceKey('ideation-finishes'),JSON.stringify(next));}catch{setError('재질 설정을 기기에 저장하지 못했습니다.');}};
  const [target,setTarget]=useState('all'),[objects,setObjects]=useState<ModelObject[]>([]);
  const [candidate,setCandidate]=useState<ModelVersion|null>(null),[compare,setCompare]=useState(false),[newSample,setNewSample]=useState<Sample|null>(null),[candidateSample,setCandidateSample]=useState<Sample|null>(null);
  const viewer=useRef<ViewerHandle>(null),viewport=useRef<HTMLDivElement>(null);const currentVersion=versions.find(v=>v.id===selected);const sourceSample=currentVersion?newSample:samples.find(s=>s.id===selected);const displayed=candidate&&!compare?candidateSample:sourceSample;
@@ -51,7 +56,7 @@ export default function App(){
  const edit=(v:Partial<Note>)=>{setNote(n=>({...n,...v}));setDirty(true);};
  const open=(p:Panel)=>{if(busy||candidate||mediaBusy)return;setError('');setMenu(false);setAligning(false);setPanel(panel===p?null:p);};
  const choose=async(id:string)=>{if(busy||candidate||mediaBusy)return;if(id===selected){setMenu(false);setPanel(null);return;}try{if(dirty)await writeNote(selected,note);setReady(false);setSelected(id);setMenu(false);localStorage.setItem(workspaceKey('ideation-last-model'),id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
- const startMarkup=()=>{if(!ready||noteLoading||candidate)return;setMeasuring(false);setMenu(false);setAligning(false);setPanel(null);if(note.strokes.length&&note.camera){setMode(note.camera.mode as ViewMode);viewer.current?.restore(note.camera);}if(!note.strokes.length){const rect=viewport.current!.getBoundingClientRect();edit({snapshot:viewer.current?.capture(),camera:viewer.current?.camera(),aspect:rect.width/rect.height});}setMarking(true);};
+ const startMarkup=()=>{if(!ready||noteLoading||candidate)return;setMeasuring(false);setMenu(false);setAligning(false);setPanel(null);if(note.strokes.length&&note.camera){if(note.camera.fov)setFov(note.camera.fov);setMode(note.camera.mode as ViewMode);viewer.current?.restore(note.camera);}if(!note.strokes.length){const rect=viewport.current!.getBoundingClientRect();edit({snapshot:viewer.current?.capture(),camera:viewer.current?.camera(),aspect:rect.width/rect.height});}setMarking(true);};
  const currentMeshes=async()=>{if(currentVersion?.meshes)return currentVersion.meshes;if(!sourceSample)throw Error('모델이 없습니다.');const r=await fetch(sourceSample.glb);if(!r.ok)throw Error('원본 모델을 읽지 못했습니다.');return (await importGLB(new Uint8Array(await r.arrayBuffer()))).meshes;};
  const aiProduce=async(input:AIInput)=>{if(busy||candidate)return;const revise=!!sourceSample;setBusy(true);setWorkLabel('AI가 3D 형태를 해석 중…');setError('');try{
   const meshes=revise?await currentMeshes():[];
@@ -62,13 +67,14 @@ export default function App(){
   const v:ModelVersion={...output,id:crypto.randomUUID(),draftId:!revise?(selected||'create'):undefined,parent:revise?selected:undefined,title:revise?sourceSample!.title:(input.prompt.trim().slice(0,40)||'아이디어'),createdAt:new Date().toISOString(),source:result.provenance?.provider==='openai'?'ai-mesh':'test-fixture',intent:{...(revise?structuredClone(note):empty()),text:input.prompt,stylePreset:input.stylePreset,strokes:revise?structuredClone(note.strokes):input.strokes},assets:input.assets,provenance:{...result.provenance,timing:{...result.provenance?.timing,meshMs:Math.round(performance.now()-meshStarted)}},summary:result.plan.summary};
   setReady(false);setCandidate(v);setCompare(false);setMarking(false);setMeasuring(false);setPanel(null);
  }catch(e){setError(e instanceof Error?e.message:'AI 생성에 실패했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
- const accept=async()=>{if(!candidate)return;setBusy(true);try{await publishVersion(candidate);setVersions(v=>[...v,candidate]);setSelected(candidate.id);localStorage.setItem(workspaceKey('ideation-last-model'),candidate.id);setCandidate(null);setDirty(false);setNote(empty());setToast('변경안을 적용했습니다.');}catch{setError('변경안을 저장하지 못했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
+ const accept=async()=>{if(!candidate)return;setBusy(true);try{await publishVersion(candidate);if(Object.keys(materials).length)saveFinishes(candidate.id,materials);setVersions(v=>[...v,candidate]);setSelected(candidate.id);localStorage.setItem(workspaceKey('ideation-last-model'),candidate.id);setCandidate(null);setDirty(false);setNote(empty());setToast('변경안을 적용했습니다.');}catch{setError('변경안을 저장하지 못했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
  const capture=()=>{const a=document.createElement('a');a.href=viewer.current?.capture()||'';a.download='ideation.png';a.click();};
  return <main className="canvas-app">
   <section className="full-viewport" ref={viewport} aria-label="3D 작업 공간">
-   {displayed&&<Viewer ref={viewer} sample={displayed} mode={mode} grid={grid} human={human} wire={wire} shadows={shadows} locked={marking||measuring} measuring={measuring} aligning={aligning} onAligned={()=>{setMode('surface');setAligning(false);}} target={target} onSelect={id=>{if(!marking&&!candidate)setTarget(id);}} onReady={()=>setReady(true)} onError={setError}/>}
+   {displayed&&<Viewer ref={viewer} sample={displayed} mode={mode} grid={grid} human={human} wire={wire} shadows={shadows} fov={fov} azimuth={azimuth} elevation={elevation} edges={edges} finishes={materials} locked={marking||measuring} measuring={measuring} aligning={aligning} onAligned={()=>{setMode('surface');setAligning(false);}} target={target} onSelect={id=>{if(!marking&&!candidate)setTarget(id);}} onReady={()=>setReady(true)} onError={setError}/>}
    {marking&&<div className="live-markup"><Markup strokes={note.strokes} onChange={strokes=>{edit({strokes});setRedo([]);}} color="#e97845" active onAspect={()=>{}}/></div>}
   </section>
+  <ViewPanel mode={mode} setMode={v=>{setAligning(false);setMode(v);}} fov={fov} setFov={setFov} sun={shadows} setSun={setShadows} azimuth={azimuth} setAzimuth={setAzimuth} elevation={elevation} setElevation={setElevation} edges={edges} setEdges={setEdges} locked={marking||busy||!!candidate} finish={materials[target]||materials.all||defaultFinish} targetName={target==='all'?'전체 모델':objects.find(o=>o.id===target)?.name||'선택 객체'} onFinish={(v:Finish)=>saveFinishes(selected,target==='all'?{all:v}:{...materials,[target]:v})}/>
   <div className="unified-menu glass">
    <button className="menu-toggle" aria-label="메뉴" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu/></button>
    {menu&&<nav aria-label="작업 메뉴" className="menu-content">
@@ -83,7 +89,6 @@ export default function App(){
      <button aria-label="모델 화면 맞춤" disabled={!ready||marking} onClick={()=>{viewer.current?.fit();setMenu(false);}}><Maximize/>화면 맞춤</button>
      <button aria-label="앱 정보와 업데이트" onClick={()=>open('settings')}><Settings2/>설정</button>
     </div>
-    <div className="menu-cameras">{modes.map(m=><button key={m.value} disabled={marking||!ready} className={mode===m.value?'active':''} aria-pressed={mode===m.value} onClick={()=>{setMode(m.value);setAligning(false);setMenu(false);}}>{m.label}</button>)}</div>
     <button className="menu-wide" disabled={!ready||marking||!!candidate} onClick={()=>{setAligning(true);setMeasuring(false);setPanel(null);setMenu(false);}}><Focus/>면에 카메라 정렬</button>
     <button className="menu-wide" aria-label="길이 측정" disabled={!ready||!!candidate} onClick={()=>{setMarking(false);setAligning(false);setMeasuring(!measuring);setPanel(null);setMenu(false);}}><Ruler/>길이 측정</button>
    </nav>}
@@ -95,7 +100,7 @@ export default function App(){
 
    {panel==='library'&&<><button className="secondary wide" onClick={()=>void choose('').then(()=>setPanel(null))}>빈 작업 열기</button>{chronologicalVersions(versions).reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><Box size={20}/><span>{v.title}<small>{new Date(v.createdAt).toLocaleString('ko-KR')}</small></span>{selected===v.id&&<Check size={17}/>}</button>)}</>}
    {panel==='history'&&<VersionHistory versions={versions} selected={selected} onChoose={id=>void choose(id)}/>}
-   {panel==='export'&&sourceSample&&<><ModelExport key={selected} title={sourceSample.title} meshes={currentMeshes}/><button className="export-option" onClick={capture}><Camera/><span>화면 · PNG</span></button></>}
+   {panel==='export'&&sourceSample&&<><ModelExport key={selected} title={sourceSample.title} meshes={async()=>(await currentMeshes()).map(m=>{const f=materials[m.id]||materials.all;return f?{...m,finish:{...f,...finishPresets[f.kind],color:f.color}}:m;})}/><button className="export-option" onClick={capture}><Camera/><span>화면 · PNG</span></button></>}
    {panel==='settings'&&<><ChatGPTConnection busy={busy||mediaBusy}/><button className="setting-row" aria-pressed={shadows} onClick={()=>setShadows(!shadows)}>그림자 {shadows?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setGrid(!grid)}>그리드 {grid?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setHuman(!human)}>인체 기준 {human?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setWire(!wire)}>와이어프레임 {wire?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setInstall(true)}>홈 화면에 설치</button><button className="secondary wide" disabled={update.status==='available'&&(busy||dirty||marking||!!candidate||inputDirty||mediaBusy)} onClick={()=>void (update.status==='available'?update.apply():update.check())}>{update.status==='available'?'업데이트 적용':'업데이트 확인'}</button><p className="context-note">{update.status==='current'?'최신 버전':update.status==='offline'?'오프라인':update.status==='error'?'업데이트 확인 실패':update.status==='available'?'업데이트 대기':'업데이트 확인 중'}</p><p className="context-note">작업은 이 기기에 저장됩니다.</p></>}
   </section>}
   <section className="chat-dock glass" aria-label="모델 대화 입력" hidden={marking}>

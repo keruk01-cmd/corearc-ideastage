@@ -12,3 +12,12 @@ test('Rhino 8 mesh roundtrip preserves objects, vertices, winding and mm Z-up co
  }finally{doc.delete();}
  assert.throws(()=>rhino8Bytes(r,[{...source[0],indices:[0,1,999999]}]));
 });
+test('assigned building finish is read back from the Rhino mesh attributes',async()=>{
+ const r=await rhino();
+ const mesh=compileObject({id:'panel',name:'panel',kind:'box',size:[2,1,1],position:[0,0,0],rotation:[0,0,0],profile:[],sections:[]});
+ mesh.finish={label:'Glass',color:'#82aacd',roughness:.15,metalness:.1,opacity:.4};
+ const doc=r.File3dm.fromByteArray(rhino8Bytes(r,[mesh]));
+ const obj=doc.objects().get(0),attrs=obj.attributes(),material=doc.materials().findFromAttributes(attrs);
+ try{assert.equal(material.name,'Glass');assert.equal(material.diffuseColor.r,130);assert.equal(material.diffuseColor.b,205);assert.ok(Math.abs(material.transparency-.6)<.001);}
+ finally{material.delete();attrs.delete();obj.delete();doc.delete();}
+});

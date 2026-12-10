@@ -2,22 +2,28 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {defaultFinish,finishes,type Finishes} from './finishes';
 import {twoPointCamera} from './two-point.mjs';
 import {navigationAction,orbitMouseAction} from './view-navigation.mjs';
 import {createShadows} from './view-shadows.mjs';
 import {prepareSurface,updateDepthRange} from './view-surface.mjs';
 import type { CameraState, Sample, ViewerHandle, ViewMode } from './types';
 
-type Props = { sample: Sample; mode: ViewMode; grid: boolean; human: boolean; wire: boolean; shadows?:boolean; locked: boolean; aligning?:boolean; onAligned?:()=>void; measuring?:boolean; target?:string; onSelect?:(id:string)=>void; onReady: () => void; onError: (message: string) => void };
+type Props = { sample: Sample; mode: ViewMode; grid: boolean; human: boolean; wire: boolean; shadows?:boolean; fov:number; azimuth:number; elevation:number; edges:boolean; finishes:Finishes; locked: boolean; aligning?:boolean; onAligned?:()=>void; measuring?:boolean; target?:string; onSelect?:(id:string)=>void; onReady: () => void; onError: (message: string) => void };
 type SceneState = { mode: ViewMode; renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; controls: OrbitControls; model?: THREE.Group; grid: THREE.Points; human: THREE.Group; bounds: THREE.Box3; shadows:ReturnType<typeof createShadows>; render: () => void; setMode: (mode: ViewMode, fit?: boolean) => void; fit: () => void };
 
 function dispose(group: THREE.Object3D) {
   group.traverse(object => { const mesh = object as THREE.Mesh; mesh.geometry?.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose()); });
 }
 
+function humanPlacement(human:THREE.Group,bounds:THREE.Box3,size:THREE.Vector3){
+ const gap=Math.max(.55,Math.min(2,size.x*.035));
+ human.position.set(bounds.max.x+gap,Math.min(0,bounds.min.y),bounds.min.z+size.z*.8);
+}
+
 function humanFigure() {
   const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ color: '#566151', roughness: 1 });
+  const material = new THREE.MeshStandardMaterial({ color: '#373737', roughness: 1 });
   const head = new THREE.Mesh(new THREE.SphereGeometry(.12, 12, 8), material); head.position.y = 1.63; group.add(head);
   const body = new THREE.Mesh(new THREE.CylinderGeometry(.17, .13, .55, 8), material); body.position.y = 1.21; group.add(body);
   for (const x of [-.09, .09]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(.065, .05, .9, 8), material); leg.position.set(x,.45,0); group.add(leg); }
@@ -37,8 +43,8 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
   useImperativeHandle(ref, () => ({
     fit: () => state.current?.fit(),
     capture: () => { state.current?.render(); return state.current?.renderer.domElement.toDataURL('image/png') || ''; },
-    camera: () => { const s = state.current!; return { position: s.camera.position.toArray(), target: s.controls.target.toArray(), mode: s.mode, zoom: s.camera.zoom, up:s.camera.up.toArray(), orthoHeight:s.camera instanceof THREE.OrthographicCamera?s.camera.top-s.camera.bottom:undefined }; },
-    restore: (c: CameraState) => { const s = state.current; if (!s) return; s.setMode(c.mode as ViewMode,false); s.camera.position.fromArray(c.position); s.controls.target.fromArray(c.target); if(c.up)s.camera.up.fromArray(c.up);if(s.camera instanceof THREE.OrthographicCamera&&c.orthoHeight){const half=c.orthoHeight/2,aspect=host.current!.clientWidth/host.current!.clientHeight;s.camera.top=half;s.camera.bottom=-half;s.camera.left=-half*aspect;s.camera.right=half*aspect;}s.camera.zoom = c.zoom; s.camera.updateProjectionMatrix(); s.controls.update(); s.render(); }
+    camera: () => { const s = state.current!; return { position: s.camera.position.toArray(), target: s.controls.target.toArray(), mode: s.mode, fov:s.camera instanceof THREE.PerspectiveCamera?s.camera.fov:undefined, zoom: s.camera.zoom, up:s.camera.up.toArray(), orthoHeight:s.camera instanceof THREE.OrthographicCamera?s.camera.top-s.camera.bottom:undefined }; },
+    restore: (c: CameraState) => { const s = state.current; if (!s) return; s.setMode(c.mode as ViewMode,false); s.camera.position.fromArray(c.position); s.controls.target.fromArray(c.target); if(c.up)s.camera.up.fromArray(c.up);if(c.fov&&s.camera instanceof THREE.PerspectiveCamera)s.camera.fov=c.fov;if(s.camera instanceof THREE.OrthographicCamera&&c.orthoHeight){const half=c.orthoHeight/2,aspect=host.current!.clientWidth/host.current!.clientHeight;s.camera.top=half;s.camera.bottom=-half;s.camera.left=-half*aspect;s.camera.right=half*aspect;}s.camera.zoom = c.zoom; s.camera.updateProjectionMatrix(); s.controls.update(); s.render(); }
   }), []);
 
   useEffect(() => {
@@ -47,18 +53,18 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }); }
     catch { propsRef.current.onError('이 기기에서 3D 화면을 시작하지 못했습니다. Safari를 다시 열어 주세요.'); return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setClearColor('#f2f4ef');
+    renderer.setClearColor('#f4f4f4');
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     element.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     scene.add(measurementGroup.current);
-    scene.add(new THREE.HemisphereLight('#ffffff', '#85917b', 2.7));
+    scene.add(new THREE.HemisphereLight('#ffffff', '#999999', 2.7));
     const sun = new THREE.DirectionalLight('#ffffff', 3.2); sun.position.set(-15,30,20); scene.add(sun);
     const shadows=createShadows(renderer,scene,sun);
     const camera = new THREE.PerspectiveCamera(38,1,.01,10000);
     const controls = new OrbitControls(camera,renderer.domElement);
     controls.enableDamping = false; controls.maxDistance = 1200; controls.minDistance = .2;
-    const gridMaterial = new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{fadeCenter:{value:new THREE.Vector2()},fadeRadius:{value:65},pointSize:{value:1.7*renderer.getPixelRatio()},color:{value:new THREE.Color('#8e9887')}},vertexShader:`uniform vec2 fadeCenter; uniform float fadeRadius; uniform float pointSize; varying float fade; void main(){vec4 world=modelMatrix*vec4(position,1.0);float distanceFromCenter=length(world.xz-fadeCenter);fade=1.0-smoothstep(fadeRadius*0.20,fadeRadius,distanceFromCenter);gl_Position=projectionMatrix*viewMatrix*world;gl_PointSize=pointSize;}`,fragmentShader:`uniform vec3 color;varying float fade;void main(){float dotAlpha=1.0-smoothstep(0.25,0.5,length(gl_PointCoord-vec2(0.5)));float alpha=0.55*fade*dotAlpha;if(alpha<0.005)discard;gl_FragColor=vec4(color,alpha);}`});
+    const gridMaterial = new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{fadeCenter:{value:new THREE.Vector2()},fadeRadius:{value:65},pointSize:{value:1.7*renderer.getPixelRatio()},color:{value:new THREE.Color('#929292')}},vertexShader:`uniform vec2 fadeCenter; uniform float fadeRadius; uniform float pointSize; varying float fade; void main(){vec4 world=modelMatrix*vec4(position,1.0);float distanceFromCenter=length(world.xz-fadeCenter);fade=1.0-smoothstep(fadeRadius*0.20,fadeRadius,distanceFromCenter);gl_Position=projectionMatrix*viewMatrix*world;gl_PointSize=pointSize;}`,fragmentShader:`uniform vec3 color;varying float fade;void main(){float dotAlpha=1.0-smoothstep(0.25,0.5,length(gl_PointCoord-vec2(0.5)));float alpha=0.55*fade*dotAlpha;if(alpha<0.005)discard;gl_FragColor=vec4(color,alpha);}`});
     const dotGrid = new THREE.Points(new THREE.BufferGeometry(), gridMaterial);
     dotGrid.frustumCulled = false; scene.add(dotGrid);
     const human = humanFigure(); scene.add(human);
@@ -84,12 +90,13 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
         renderer.render(scene,s.mode==='two-point'?twoPointCamera(s.camera,s.controls.target):s.camera);
       },
       fit: () => {
-        const center = s.bounds.getCenter(new THREE.Vector3());
-        const size = s.bounds.getSize(new THREE.Vector3()); const radius = Math.max(size.length()*.5,1);
+        const framing=s.bounds.clone();if(s.model&&propsRef.current.human)framing.expandByObject(s.human);
+        const center = framing.getCenter(new THREE.Vector3());
+        const size = framing.getSize(new THREE.Vector3()); const radius = Math.max(size.length()*.5,1);
         const mode = s.mode;
         const direction = mode==='surface'?s.camera.position.clone().sub(s.controls.target):mode==='two-point'?new THREE.Vector3(1,0,1):mode === 'top' ? new THREE.Vector3(0,1,.0001) : mode === 'front' ? new THREE.Vector3(0,.0001,1) : new THREE.Vector3(1,.8,1);
         const aspect = Math.max(element.clientWidth / Math.max(element.clientHeight,1),.2);
-        const distance = radius / Math.sin(THREE.MathUtils.degToRad(38)/2) * Math.max(1,1/aspect) * 1.12;
+        const distance = radius / Math.sin(THREE.MathUtils.degToRad(propsRef.current.fov)/2) * Math.max(1,1/aspect) * 1.12;
         s.controls.target.copy(center); s.camera.position.copy(center).add(direction.normalize().multiplyScalar(distance));
         s.camera.zoom = 1;
         if (s.camera instanceof THREE.OrthographicCamera) { const half=radius*1.25*Math.max(1,1/aspect); s.camera.top=half; s.camera.bottom=-half; s.camera.left=-half*aspect; s.camera.right=half*aspect; }
@@ -100,10 +107,10 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
         const pos=s.camera.position.clone(),target=s.controls.target.clone();
         const aspect=element.clientWidth/Math.max(element.clientHeight,1);
         s.controls.dispose();
-        s.camera=mode==='perspective'||mode==='two-point' ? new THREE.PerspectiveCamera(38,aspect,.01,10000) : new THREE.OrthographicCamera(-20*aspect,20*aspect,20,-20,.01,10000);
+        s.camera=mode==='perspective'||mode==='two-point' ? new THREE.PerspectiveCamera(propsRef.current.fov,aspect,.01,10000) : new THREE.OrthographicCamera(-20*aspect,20*aspect,20,-20,.01,10000);
         s.camera.position.copy(pos); s.camera.up.set(0,1,0);
         s.controls=new OrbitControls(s.camera,renderer.domElement); s.controls.target.copy(target);
-        s.controls.mouseButtons.LEFT=null;s.controls.mouseButtons.MIDDLE=THREE.MOUSE.PAN;s.controls.mouseButtons.RIGHT=mode==='perspective'||mode==='two-point'?THREE.MOUSE.ROTATE:THREE.MOUSE.PAN;
+        s.controls.mouseButtons.LEFT=null;s.controls.mouseButtons.MIDDLE=THREE.MOUSE.PAN;s.controls.mouseButtons.RIGHT=mode==='iso'||mode==='perspective'||mode==='two-point'?THREE.MOUSE.ROTATE:THREE.MOUSE.PAN;
         s.controls.enableRotate=mode!=='top' && mode!=='front'; s.controls.enabled=!propsRef.current.locked;
         if(mode==='two-point'){s.controls.minPolarAngle=.05;s.controls.maxPolarAngle=Math.PI-.05;}
         s.controls.minDistance=.2; s.controls.maxDistance=1200; s.controls.minZoom=.1; s.controls.maxZoom=100;
@@ -172,7 +179,9 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
       const previous=s.model;
       let surfaceIndex=0;gltf.scene.traverse(object=>{if(object instanceof THREE.Mesh)prepareSurface(object,surfaceIndex++,propsRef.current.wire);});
       s.model=gltf.scene;s.scene.add(gltf.scene);s.bounds.setFromObject(gltf.scene);
-      s.shadows.update(s.bounds,s.model,propsRef.current.shadows!==false&&!propsRef.current.wire);
+      const footprint=s.bounds.getSize(new THREE.Vector3());
+      humanPlacement(s.human,s.bounds,footprint);
+      s.shadows.update(s.bounds,s.model,propsRef.current.shadows!==false&&!propsRef.current.wire,propsRef.current.azimuth,propsRef.current.elevation,propsRef.current.shadows);
       if(previous){s.scene.remove(previous);dispose(previous);}
       s.fit();setLoading(false);propsRef.current.onReady();
     },undefined,()=>{if(!cancelled){setLoading(false);propsRef.current.onError('모델을 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');}});
@@ -180,7 +189,9 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
   },[props.sample.glb]);
   useEffect(()=>{if(state.current?.mode!==props.mode)state.current?.setMode(props.mode);},[props.mode]);
   useEffect(()=>{clearMeasurement();},[props.measuring]);
-  useEffect(()=>{const s=state.current;if(!s)return;s.model?.traverse(o=>{if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){let node:THREE.Object3D|null=o;while(node&&!node.userData.object_id)node=node.parent;const selected=props.target&&props.target!=='all'&&node?.userData.object_id===props.target;o.material.color.set(selected?'#c7dfaf':'#e4e8dd');}});s.render();},[props.target,loading]);
-  useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});s.shadows.update(s.bounds,s.model,props.shadows!==false&&!props.wire);s.render();},[props.grid,props.human,props.wire,props.locked,props.shadows]);
+  useEffect(()=>{const s=state.current;if(!s)return;s.model?.traverse(o=>{if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){let node:THREE.Object3D|null=o;while(node&&!node.userData.object_id)node=node.parent;const selected=props.target&&props.target!=='all'&&node?.userData.object_id===props.target;const finish=props.finishes[node?.userData.object_id]||props.finishes.all||defaultFinish;
+ const physical=finishes[finish.kind];o.material.color.set(finish.color);o.material.roughness=physical.roughness;o.material.metalness=physical.metalness;o.material.transparent=physical.opacity<1;o.material.opacity=physical.opacity;o.material.depthWrite=physical.opacity===1;o.material.emissive.set(selected?'#222222':'#000000');o.material.needsUpdate=true;
+ let edge=o.children.find(child=>child.name==='display-edges');if(!edge&&props.edges){edge=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,25),new THREE.LineBasicMaterial({color:0x242424}));edge.name='display-edges';o.add(edge);}if(edge)edge.visible=props.edges;}});s.render();},[props.target,loading,props.finishes,props.edges,props.sample.glb]);
+  useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});if(s.camera instanceof THREE.PerspectiveCamera){s.camera.fov=props.fov;s.camera.updateProjectionMatrix();}s.shadows.update(s.bounds,s.model,props.shadows!==false&&!props.wire,props.azimuth,props.elevation,props.shadows);s.render();},[props.grid,props.human,props.wire,props.locked,props.shadows,props.azimuth,props.elevation,props.fov]);
   return <div className="viewer" ref={host} data-testid="viewer"><div className="grid-label">{props.grid ? `${spacing >= 1 ? `${spacing} m` : `${spacing*1000} mm`}` : ''}</div>{props.measuring&&<div className="measurement-label glass" role="status">{measurement||'모델 위의 두 점을 선택하세요'}</div>}{loading && <div className="viewer-loading"><span className="spinner"/>모델 불러오는 중</div>}</div>;
 });

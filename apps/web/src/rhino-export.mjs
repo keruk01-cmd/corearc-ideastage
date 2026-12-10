@@ -13,6 +13,16 @@ export function rhino8Bytes(r,meshes){
     for(let i=0;i<source.indices.length;i+=3){const [a,b,c]=source.indices.slice(i,i+3);mesh.faces().addTriFace(a,b,c);}
     mesh.normals().computeNormals();
     if(!mesh.isValid)throw Error('유효하지 않은 메시를 내보낼 수 없습니다.');
+    if(source.finish){
+     const f=source.finish,material=new r.Material();
+     try{
+      const rgb=parseInt(f.color.slice(1),16);
+      material.name=f.label;material.diffuseColor={r:rgb>>16,g:(rgb>>8)&255,b:rgb&255,a:255};
+      material.transparency=1-f.opacity;material.shine=(1-f.roughness)*128;material.reflectivity=f.metalness;
+      attributes.materialIndex=doc.materials().count;doc.materials().add(material);
+      attributes.materialSource=r.ObjectMaterialSource.MaterialFromObject;
+     }finally{material.delete();}
+    }
     attributes.name=source.name;attributes.setUserString('ideation_object_id',source.id);
     if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(source.id))attributes.id=source.id;
     doc.objects().add(mesh,attributes);
