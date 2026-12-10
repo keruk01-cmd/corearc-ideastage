@@ -15,7 +15,7 @@ test('style presets are allowlisted and passed as context without replacing the 
  const DB=db();try{
   const r=request();const req=new Request(r,{body:JSON.stringify(input)});
   const result=await handleAPI(req,{DB,OPENAI_API_KEY:'test-double'},{fetchImpl:async(_,options)=>{
-   const body=JSON.parse(options.body),text=body.input[0].content[0].text;assert.ok(text.startsWith('keep this prompt\n'));assert.ok(text.includes('organic'));
+   const body=JSON.parse(options.body),text=body.input[0].content[0].text;assert.equal(body.input.at(-1).content[0].text,'keep this prompt');assert.ok(text.includes('organic'));
    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]});
   }});assert.equal(result.status,200);
  }finally{DB.close();}
@@ -44,7 +44,7 @@ test('hosted submissions reserve before inference and complete the same request'
  const ledger={reserve:async input=>{events.push(['reserve',input.requestId,input.prompt]);return 1;},finish:async(...args)=>events.push(args)};
  const response=await handleAPI(request(id),{OPENAI_API_KEY:'fixture'},{ledger,fetchImpl:async()=>Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]})});
  assert.equal(response.status,200);
- assert.deepEqual(events,[['reserve',id,'모델 생성'],[id,'complete',{input_tokens:0,output_tokens:0}]]);
+ assert.deepEqual(events,[['reserve',id,'모델 생성'],[id,'complete',{input_tokens:0,output_tokens:0},undefined,'plan']]);
 });
 test('hosted reservation denial never calls the provider',async()=>{
  const result=await handleAPI(request(),{OPENAI_API_KEY:'fixture'},{ledger:{reserve:async()=>-3},fetchImpl:()=>assert.fail()});
@@ -78,4 +78,17 @@ test('exact instances preserve loft detail, individual placement and finish over
  assert.ok(Buffer.byteLength(JSON.stringify(small))<Buffer.byteLength(JSON.stringify(full))*.4);
  const current=objects.map(o=>({id:o.id,recipe:o})),context=compactCurrent(current);assert.equal(context[1].recipe.geometryFrom,base.id);assert.deepEqual(context[1].recipe.position,objects[1].position);
  assert.throws(()=>validatePlan({...small,objects:[small.objects[1],base]},{current:[],target:'all'}));
+});
+
+test('a completed question is background and only a still-pending exchange can be answered',async()=>{
+ const past={request:'동관을 수정해줘',question:'높이는 얼마인가요?'},done={request:'6m',result:'동관 높이 6m'},pending={request:'문을 추가해줘',question:'어느 쪽인가요?'};
+ const req=new Request(request(),{body:JSON.stringify({requestId:crypto.randomUUID(),prompt:'서관을 2m 옮겨줘',conversation:[past,done,pending],pendingTurnCount:1,images:[],current:[],target:'all'})});
+ const DB=db();try{
+  const r=await handleAPI(req,{DB,OPENAI_API_KEY:'fixture'},{fetchImpl:async(_,options)=>{
+   const b=JSON.parse(options.body),ctx=JSON.parse(b.input[0].content[0].text.split('): ')[1]);
+   assert.deepEqual(ctx.completedHistory,[past,done]);assert.deepEqual(ctx.unansweredHistory,[pending]);
+   assert.equal(b.input.at(-1).content[0].text,'서관을 2m 옮겨줘');assert.ok(b.text.format.schema.required.includes('turnRelation'));
+   return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({...plan,turnRelation:'new_request'})}]}]});
+  }});assert.equal((await r.json()).plan.turnRelation,'new_request');
+ }finally{DB.close();}
 });

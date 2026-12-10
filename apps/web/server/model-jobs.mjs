@@ -26,7 +26,7 @@ export async function jobAction(action,token,user,secret,key,finish,provider=fet
   let plan;try{plan=validatePlan(JSON.parse(text),p);}catch{throw Error('생성된 형상 계획이 검증을 통과하지 못했습니다.');}
   try{checkResearch(data,plan.status==='plan'&&(p.requireSources||plan.intent==='existing-building'));}catch{throw Error('건물의 참고 출처를 확보하지 못했습니다. 건물명·위치 또는 도면을 추가해 주세요.');}
   const usage={input_tokens:data.usage?.input_tokens||0,output_tokens:data.usage?.output_tokens||0};
-  await finish(p.id,'complete',usage,p.model);
+  await finish(p.id,'complete',usage,p.model,plan.status);
   return {status:200,data:{plan,provenance:{provider:'openai',sources:buildingSources(data),model:p.model,requestId:p.id,usage,timing:{providerMs:Math.max(0,Date.now()-p.iat*1000)}}}};
  }catch(e){await finish(p.id,'failed',{},p.model);await call('','DELETE');return {status:422,data:{error:e.message,code:data.incomplete_details?.reason==='max_output_tokens'?'output_limit':'invalid_result'}};}
 }

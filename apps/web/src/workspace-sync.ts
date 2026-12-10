@@ -20,10 +20,10 @@ export function startWorkspaceSync(events:Events){
    const data=await r.json();if(signal.aborted)throw new Error('cancelled');return data;
   }finally{clearTimeout(timeout);signal.removeEventListener('abort',cancel);}
  }
- async function upload(item:string,stamp:string,value:unknown){
+ async function upload(item:string,stamp:string,value:unknown,version?:{requestId?:string;parent?:string}){
   const bytes=await packWorkspace(value),size=384*1024,parts=Math.ceil(bytes.length/size);
   for(let part=0;part<parts;part++){
-   const result=await api('write',{item,stamp,part,parts,bytes:toBase64(bytes.subarray(part*size,(part+1)*size))});
+   const result=await api('write',{item,stamp,part,parts,version,bytes:toBase64(bytes.subarray(part*size,(part+1)*size))});
    if(result.complete)return;
   }
   throw Error('incomplete upload');
@@ -92,6 +92,10 @@ export function startWorkspaceSync(events:Events){
     const key='note:'+id;if(remote.has(key)&&remote.get(key)!.stamp>=stamp)continue;
     await run('채팅 보내기',async()=>{const value=await readNote(id);if(value&&noteStamp(value)===stamp)await upload(key,stamp,value);});
    }
+   for(const id of versions){
+    const key='version:'+id;if(remote.has(key))continue;
+    await run('모델 보내기',async()=>{const v=await fullVersion(id);if(v)await upload(key,'0000000000000-version',v,{requestId:v.provenance?.requestId,parent:v.parent});});
+   }
    for(const [i,row] of missingModels.entries()){
     events.status('모델 받는 중 · '+(i+1)+' / '+missingModels.length);
     await run('모델 받기',async()=>{
@@ -100,10 +104,6 @@ export function startWorkspaceSync(events:Events){
      try{await publishVersion(v);}catch(e){if(!(e instanceof DOMException&&e.name==='ConstraintError'))throw e;}
      if(!signal.aborted)events.version(versionSummary(v));
     });
-   }
-   for(const id of versions){
-    const key='version:'+id;if(remote.has(key))continue;
-    await run('모델 보내기',async()=>{const v=await fullVersion(id);if(v)await upload(key,'0000000000000-version',v);});
    }
    if(!signal.aborted)events.status(failed.length?failed[0]+' · '+failed.length+'건 재시도 대기':'계정 동기화 완료');
   }catch(e){if(!signal.aborted)events.status(e instanceof Error&&['HTTP 401','HTTP 403'].includes(e.message)?'계정 인증을 확인해 주세요.':'기기에 저장됨 · 계정 동기화 재시도 대기');}

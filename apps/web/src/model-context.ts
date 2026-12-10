@@ -46,7 +46,9 @@ export async function modelReferences(current:string[],assets:InputAsset[],pendi
   const mark=marked.get(frame);if(!mark)return [];
   return [{image:i+1,camera:mark.asset.camera,aspect:mark.asset.aspect,colors:[...new Set(mark.asset.strokes?.map(s=>s.color))].slice(0,12),instruction:mark.instruction.slice(0,420)}];
  });
- return {images,sketchViews,palettes};
+ const pendingFrames=new Set(pending.flatMap(a=>a.frames));
+ const imageOrigins=images.map(frame=>pendingFrames.has(frame)?'pending':fresh.has(frame)?'current':'history');
+ return {images,imageOrigins,sketchViews,palettes};
 }
 // Retain the compact image inputs for unanswered questions; the video binary stays in its original draft.
 export function questionAssets(current:InputAsset[],previous:InputAsset[],prompt:string,images:string[]){

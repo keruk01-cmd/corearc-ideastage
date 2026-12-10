@@ -40,7 +40,11 @@ Deno.serve(async request=>{
     return bytes===null?reply({},409):reply({bytes});
    }
    if(action==='write'&&Number.isInteger(b.parts)&&b.parts>b.part&&b.parts<=512&&typeof b.bytes==='string'&&b.bytes.length<=524288){
-    return reply({complete:await db('rpc/ideastage_workspace_put','POST',{...args,p_parts:b.parts,p_data:b.bytes})});
+    const chunk={...args,p_parts:b.parts,p_data:b.bytes};
+    if(b.item.startsWith('version:')&&b.version){
+     return reply({complete:await db('rpc/ideastage_publish_version_part','POST',{...chunk,p_request:b.version.requestId??null,p_parent:b.version.parent??null})});
+    }
+    return reply({complete:await db('rpc/ideastage_workspace_put','POST',chunk)});
    }
    return reply({},400);
   }
@@ -69,7 +73,7 @@ Deno.serve(async request=>{
   if(!/^[a-zA-Z0-9:_-]{1,100}$/.test(chat))return reply({error:'대화 ID가 올바르지 않습니다.'},400);
   const ledger={
    reserve:input=>db('rpc/ideastage_reserve','POST',{p_id:input.requestId,p_user:user.id,p_email:email,p_chat:chat,p_prompt:input.prompt}),
-   finish:(id,status,usage,usedModel=model)=>db('ideastage_chat_inputs?id=eq.'+encodeURIComponent(id)+'&user_id=eq.'+encodeURIComponent(user.id),'PATCH',{status,model:usedModel,...usage})
+   finish:(id,status,usage,usedModel=model,responseKind)=>db('ideastage_chat_inputs?id=eq.'+encodeURIComponent(id)+'&user_id=eq.'+encodeURIComponent(user.id),'PATCH',{status,model:usedModel,...usage,...(responseKind?{response_kind:responseKind}:{})})
   };
   if(['api/model-poll','api/model-cancel','api/model-release'].includes(path)){
    const {ticket}=await request.json();if(typeof ticket!=='string'||ticket.length>16000)return reply({},400);
