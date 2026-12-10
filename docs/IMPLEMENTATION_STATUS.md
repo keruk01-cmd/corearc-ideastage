@@ -2,6 +2,10 @@
 
 최신 항목부터 기록합니다. 아래 과거 항목의 테스트 수·출력 형식·차단 상태는 해당 시점의 기록이며 최신 결정을 대체하지 않습니다. 현재 실행 안내는 루트 README 및 DEMO_THIS_WEEK.md를 참조합니다. 원래 Phase 00와 전체 AI MVP는 BLOCKED입니다.
 
+## 2026-12-10 회사 도메인 접근
+
+IDEASTAGE의 운영 Edge Function과 요청 예약 함수에 @thesystemlab.com 제한을 적용했다. 개별 계정 등록은 필요 없다. 인증 응답 대역으로 회사 도메인 대소문자·외부 계정·유사 도메인·하위 도메인·다른 제공자·미확인 이메일 6건 검증. 직원 실계정 로그인은 별도다.
+
 ## 2026-12-10 운영 Google 로그인 및 Supabase 배포
 
 운영 주소 HTTP 200, Chrome 로그인 화면과 Google 계정 선택 화면 이동 확인. 회사 키는 Supabase 서버 비밀값에 등록. 미인증 상태 조회·AI 요청 HTTP 401, 운영 채팅 테이블 RLS 활성 및 일반 사용자 조회 불가 확인. 실제 사용자 OAuth 복귀 후 요청 저장·모델 생성, iPad와 Rhino 실기기는 미검증. [ADR 012](ADR/012-google-auth-chat-records.md).

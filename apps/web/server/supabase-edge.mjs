@@ -1,4 +1,4 @@
-﻿import {handleAPI} from './model-api.mjs';
+import {handleAPI} from './model-api.mjs';
 
 const SITE='https://corearc.kr';
 const model='gpt-6.2-astra';
@@ -15,13 +15,13 @@ Deno.serve(async request=>{
   if(!auth.ok)return reply({error:'다시 로그인해 주세요.'},401);
   const user=await auth.json();
   if(!user.email_confirmed_at||user.app_metadata?.provider!=='google')return reply({error:'Google 계정으로 로그인해 주세요.'},403);
-  const email=user.email.toLowerCase();
+  const email=String(user.email||'').toLowerCase();
+  if(!/^[^@\s]+@thesystemlab\.com$/.test(email))return reply({error:'@thesystemlab.com 회사 계정으로 로그인해 주세요.'},403);
   const db=async(path,method='GET',body)=>{
    const r=await fetch(url+'/rest/v1/'+path,{method,headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
    if(!r.ok)throw Error('storage');
    const data=await r.text();return data?JSON.parse(data):null;
   };
-  if(!(await db('ideastage_members?select=email&email=eq.'+encodeURIComponent(email))).length)return reply({error:'이용 권한이 없습니다.'},403);
   const path=new URL(request.url).pathname.split('/ideastage/').pop();
   const key=Deno.env.get('IDEASTAGE_OPENAI_API_KEY');
   if(path==='api/chatgpt/status'&&request.method==='GET')return reply({mode:'company',localChatGPT:false,connected:!!key,account:'',model,models:[{id:model,name:model}]});
