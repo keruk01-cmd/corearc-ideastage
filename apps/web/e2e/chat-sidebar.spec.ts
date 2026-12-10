@@ -21,3 +21,28 @@ test('새 채팅에서 이전 모델과 미완성 대화를 다시 연다',async
  await page.getByRole('button',{name:'테스트 매스 생성',exact:true}).click();
  await expect(page.locator('.viewer canvas')).toBeVisible();
 });
+
+test('project rename, chat drag and image file drop survive reload',async({context,page})=>{
+ await authenticatedFixture(context);
+ await page.goto('/');
+ await createFixture(page);
+ const menu=page.getByRole('button',{name:'메뉴',exact:true});
+ await menu.click();
+ page.once('dialog',d=>d.accept('스터디'));
+ await page.getByRole('button',{name:'＋ 프로젝트'}).click();
+ page.once('dialog',d=>d.accept('건축'));
+ await page.getByLabel('스터디 이름 변경').click();
+ page.once('dialog',d=>d.accept('빌라'));
+ await page.getByLabel('채팅 이름 변경').first().click();
+ await page.getByRole('button',{name:'빌라',exact:true}).locator('..').dragTo(page.getByRole('heading',{name:'건축'}));
+ await page.reload();await menu.click();
+ await expect(page.getByRole('heading',{name:'건축'}).locator('../..').getByRole('button',{name:'빌라'})).toBeVisible();
+ await menu.click();
+ const drop=await page.evaluateHandle(async()=>{
+  const canvas=document.createElement('canvas');
+  const blob=await new Promise<Blob>(r=>canvas.toBlob(b=>r(b!)));
+  const dt=new DataTransfer();dt.items.add(new File([blob],'drop.png',{type:'image/png'}));return dt;
+ });
+ await page.locator('.ai-composer').dispatchEvent('drop',{dataTransfer:drop});
+ await expect(page.locator('.attachment')).toContainText('drop.png');
+});

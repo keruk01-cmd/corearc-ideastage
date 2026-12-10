@@ -29,3 +29,8 @@
 .view-options input{accent-color:#222}.view-options input[type=color]{margin-left:auto;width:48px}
 .view-segments{display:flex;gap:3px}.view-segments button{flex:1;border-radius:7px;font-size:13px}.view-segments [aria-pressed=true]{background:#202020;color:white}
 .view-options .view-angle{display:grid;grid-template-columns:1fr auto;gap:2px;margin:8px 0}.view-angle output{font-variant-numeric:tabular-nums}.view-angle input{grid-column:span 2;width:100%;min-height:24px}
+.recent-chats .project-row{display:flex;align-items:center;gap:3px;min-width:0}
+.recent-chats .project-row>:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.recent-chats .project-row>button:not(:first-child){width:auto;flex:none;padding:4px 6px}
+.project-row select{max-width:72px;font:inherit;font-size:11px;color:inherit;background:white;border:1px solid #ddd;border-radius:4px}
+.sketch-actions input[type=color],.ai-composer input[type=color]{width:32px;height:30px;padding:2px;cursor:pointer}

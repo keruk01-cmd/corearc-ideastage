@@ -1,6 +1,7 @@
 import {workspaceKey,studioFetch} from './hosted';
 import {useEffect,useRef,useState} from 'react';
-import {SquarePen,MessageSquare,Menu,Focus,Layers3,Pencil,Ruler,Upload,X,Hand,Undo2,Redo2,Maximize,Settings2,History,Check,Box,Camera} from 'lucide-react';
+import {SquarePen,Menu,Focus,Layers3,Pencil,Ruler,Upload,X,Hand,Undo2,Redo2,Maximize,Settings2,History,Check,Box,Camera} from 'lucide-react';
+import ChatProjects from './ChatProjects';
 import {chatGroups} from './chatGroups';
 import ViewPanel from './ViewPanel';
 import {defaultFinish,type Finishes,type Finish,finishes as finishPresets} from './finishes';
@@ -26,6 +27,7 @@ const panelNames={library:'라이브러리',history:'버전 이력',export:'내�
 export default function App(){
  const [samples,setSamples]=useState<Sample[]>([]),[versions,setVersions]=useState<ModelVersion[]>([]),[selected,setSelected]=useState('');
  const [panel,setPanel]=useState<Panel>(null),[install,setInstall]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState('');
+ const [ink,setInk]=useState("#e97845");
  const [shadows,setShadows]=useState(true);
  const [menu,setMenu]=useState(false),[aligning,setAligning]=useState(false);
  const [mode,setMode]=useState<ViewMode>('iso'),[grid,setGrid]=useState(true),[human,setHuman]=useState(true),[wire,setWire]=useState(false),[marking,setMarking]=useState(false),[measuring,setMeasuring]=useState(false);
@@ -42,7 +44,7 @@ export default function App(){
  useEffect(()=>{if(!menu)return;let stale=false;listChatDrafts().then(rows=>{if(!stale)setDrafts(rows);}).catch(()=>setError('대화 초안을 읽지 못했습니다.'));return()=>{stale=true;};},[menu,inputDirty]);
  const groups=chatGroups(versions);
  const publishedDrafts=new Set(versions.map(v=>v.draftId));
- const chats=[...groups.map(g=>({id:g.latest.id,title:g.title,date:g.latest.createdAt,active:g.ids.has(selected)})),...drafts.filter(d=>!publishedDrafts.has(d.id)).map(d=>({id:d.id==='create'?'':d.id,title:d.title,date:d.updatedAt,active:(selected||'create')===d.id}))].sort((a,b)=>b.date.localeCompare(a.date));
+ const chats=[...groups.map(g=>({key:g.chatId,id:g.latest.id,title:g.title,date:g.latest.createdAt,active:g.ids.has(selected)})),...drafts.filter(d=>!publishedDrafts.has(d.id)).map(d=>({key:d.id,id:d.id==='create'?'':d.id,title:d.title,date:d.updatedAt,active:(selected||'create')===d.id}))].sort((a,b)=>b.date.localeCompare(a.date));
  const [mediaBusy,setMediaBusy]=useState(false),[workLabel,setWorkLabel]=useState('3D 모델 준비 중…');
  const [elapsed,setElapsed]=useState(0);useEffect(()=>{if(!busy){setElapsed(0);return;}const start=Date.now(),timer=setInterval(()=>setElapsed(Math.floor((Date.now()-start)/1000)),1000);return()=>clearInterval(timer);},[busy]);
  const update=useUpdates(dirty||marking||!!candidate||inputDirty,busy||saving||mediaBusy);
@@ -64,7 +66,7 @@ export default function App(){
   const meshes=revise?await currentMeshes():[];
   const images=[...new Set(input.images)];const seen=new Set<string>();let ancestor=currentVersion;
   while(ancestor&&images.length<12&&!seen.has(ancestor.id)){seen.add(ancestor.id);const frames=(await referenceFrames(ancestor.id)).filter(f=>!images.includes(f));const count=Math.min(12-images.length,frames.length);for(let i=0;i<count;i++)images.push(frames[Math.round(i*(frames.length-1)/Math.max(1,count-1))]);ancestor=versions.find(v=>v.id===ancestor?.parent);}
-  const r=await studioFetch('/api/model-plan',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','x-ideastage-chat':currentVersion?.draftId||groups.find(g=>g.ids.has(selected))?.chatId||selected||'create'},signal:AbortSignal.timeout(130000),body:JSON.stringify({requestId:crypto.randomUUID(),prompt:input.prompt,stylePreset:input.stylePreset,images,current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null})});
+  const r=await studioFetch('/api/model-plan',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','x-ideastage-chat':currentVersion?.draftId||groups.find(g=>g.ids.has(selected))?.chatId||selected||'create'},signal:AbortSignal.timeout(130000),body:JSON.stringify({requestId:crypto.randomUUID(),prompt:input.prompt,stylePreset:input.stylePreset,images,sketchViews:input.assets.filter(a=>a.camera).map(a=>({image:images.indexOf(a.frames[0])+1,camera:a.camera,aspect:a.aspect,colors:[...new Set(a.strokes?.map(s=>s.color))]})).filter(v=>v.image>0),current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null})});
   const result=await readModelResponse(r,event=>setWorkLabel(event.phase==='receiving'?`형상 정보 받는 중 · ${(event.characters||0).toLocaleString()}자`:event.phase==='validating'?'형상 계획 검증 중…':'AI가 3D 형태를 해석 중…'));
   if(result.plan.status!=='plan')throw Error(result.plan.questions?.join('\n')||result.plan.summary||'이 형상은 아직 지원하지 않습니다.');
   setWorkLabel('3D 메시 생성·검증 중…');const meshStarted=performance.now();const output=await meshJob({type:'plan',plan:result.plan,meshes,target:'all'});
@@ -76,14 +78,14 @@ export default function App(){
  return <main className="canvas-app">
   <section className="full-viewport" ref={viewport} aria-label="3D 작업 공간">
    {displayed&&<Viewer ref={viewer} sample={displayed} mode={mode} grid={grid} human={human} wire={wire} shadows={shadows} fov={fov} azimuth={azimuth} elevation={elevation} edges={edges} finishes={materials} locked={marking||measuring} measuring={measuring} aligning={aligning} onAligned={()=>{setMode('surface');setAligning(false);}} target={target} onSelect={id=>{if(!marking&&!candidate)setTarget(id);}} onReady={()=>setReady(true)} onError={setError}/>}
-   {marking&&<div className="live-markup"><Markup strokes={note.strokes} onChange={strokes=>{edit({strokes});setRedo([]);}} color="#e97845" active onAspect={()=>{}}/></div>}
+   {marking&&<div className="live-markup"><Markup strokes={note.strokes} onChange={strokes=>{edit({strokes});setRedo([]);}} color={ink} active onAspect={()=>{}}/></div>}
   </section>
   <ViewPanel mode={mode} setMode={v=>{setAligning(false);setMode(v);}} fov={fov} setFov={setFov} sun={shadows} setSun={setShadows} azimuth={azimuth} setAzimuth={setAzimuth} elevation={elevation} setElevation={setElevation} edges={edges} setEdges={setEdges} locked={marking||busy||!!candidate} finish={materials[target]||materials.all||defaultFinish} targetName={target==='all'?'전체 모델':objects.find(o=>o.id===target)?.name||'선택 객체'} onFinish={(v:Finish)=>saveFinishes(selected,target==='all'?{all:v}:{...materials,[target]:v})}/>
   <div className="unified-menu glass">
    <button className="menu-toggle" aria-label="메뉴" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu/></button>
    {menu&&<nav aria-label="작업 메뉴" className="menu-content">
     <button className="new-chat" disabled={busy||mediaBusy||!!candidate} onClick={()=>void choose('chat:'+crypto.randomUUID())}><SquarePen size={18}/>새 채팅</button>
-    {chats.length>0&&<section className="recent-chats" aria-label="최근 채팅"><h2>최근 채팅</h2>{chats.map(chat=><button key={chat.id} aria-current={chat.active?'page':undefined} disabled={busy||mediaBusy||!!candidate} onClick={()=>void choose(chat.id)}><MessageSquare size={15}/><span>{chat.title}</span></button>)}</section>}
+    <ChatProjects chats={chats} disabled={busy||mediaBusy||!!candidate} choose={choose}/>
     <div className="menu-grid">
      <button onClick={()=>open('library')} disabled={busy||!!candidate}><Layers3/>라이브러리</button>
      <button onClick={()=>open('history')} disabled={busy||!!candidate}><History/>버전 이력</button>
@@ -98,7 +100,7 @@ export default function App(){
    </nav>}
   </div>
   {aligning&&<div className="sketch-actions glass" role="status"><span>정렬할 면을 선택하세요</span><button onClick={()=>setAligning(false)}>취소</button></div>}
-  {marking&&<div className="sketch-actions glass"><button aria-label="마크업 실행 취소" disabled={!note.strokes.length} onClick={()=>{setRedo(r=>[...r,note.strokes.at(-1)!]);edit({strokes:note.strokes.slice(0,-1)});}}><Undo2 size={18}/></button><button aria-label="마크업 다시 실행" disabled={!redo.length} onClick={()=>{edit({strokes:[...note.strokes,redo.at(-1)!]});setRedo(r=>r.slice(0,-1));}}><Redo2 size={18}/></button><button onClick={()=>{setMarking(false);setPanel(null);}}>요청에 추가</button></div>}
+  {marking&&<div className="sketch-actions glass"><input type="color" aria-label="스케치 색상" value={ink} onChange={e=>setInk(e.target.value)}/><button aria-label="마크업 실행 취소" disabled={!note.strokes.length} onClick={()=>{setRedo(r=>[...r,note.strokes.at(-1)!]);edit({strokes:note.strokes.slice(0,-1)});}}><Undo2 size={18}/></button><button aria-label="마크업 다시 실행" disabled={!redo.length} onClick={()=>{edit({strokes:[...note.strokes,redo.at(-1)!]});setRedo(r=>r.slice(0,-1));}}><Redo2 size={18}/></button><button onClick={()=>{setMarking(false);setPanel(null);}}>요청에 추가</button></div>}
   {panel&&<section className="floating-panel glass" role="dialog" aria-label={panelNames[panel]}>
    <div className="panel-title"><h2>{panelNames[panel]}</h2><button aria-label="패널 닫기" disabled={busy||mediaBusy} onClick={()=>setPanel(null)}><X size={20}/></button></div>
 

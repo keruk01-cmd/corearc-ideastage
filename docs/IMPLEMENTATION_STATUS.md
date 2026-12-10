@@ -254,3 +254,9 @@ SaaS 격리·동시 편집·기기 간 백업을 보장하지 않는다. CLI 강
 Hosted build 20261210065050657-15d354 and the Supabase ideastage function were deployed. The company catalog offers four verified model IDs. New media retains compressed reference frames in device-local version history. Revision requests follow their parent chain and send up to 12 frames. Multi-view markups retain strokes and camera settings. The visual modeling guide is sent with image requests and the compiler supports raised panel-line geometry. Finish controls include opacity, roughness and IOR.
 
 Validation included TypeScript and Vite builds, 49 unit tests, four Chromium fixture workflows on the built client including video revision after reload, and the public version endpoint. The Vite development server encountered a Rhino public-module import issue during the export workflow. The same workflow passed on the built client. Physical iPad interaction, signed-in production inference and geometric accuracy against the user's product video were not measured.
+
+## 2026-12-10 Sketch viewpoint, outlines and chat projects
+
+Published build 20261210071416741-54d5dd and updated the Supabase ideastage function. The client associates newly submitted sketch images with camera parameters, aspect and stroke colors. Display-only edges use shared topology and facing tests. Account-scoped browser storage holds project membership, order and display titles. Desktop composer accepts dropped media.
+
+Verified the public build ID. Company API smoke test with GPT-6.2 Astra generated and compiled 48 Villa Savoye mesh parts including pilotis, entrance, window bands, terrace and ramp. Accuracy against surveyed drawings and physical iPad behavior remain unmeasured.
