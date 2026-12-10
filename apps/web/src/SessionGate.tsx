@@ -26,7 +26,7 @@ export default function SessionGate({children}:{children:ReactNode}){
  return <SessionContext.Provider value={{status,refresh,selectModel}}>
   {entered&&<div hidden={!showWorkspace} inert={!showWorkspace}>{children}</div>}
   {!showWorkspace&&<main className="login-screen"><section className="login-card glass" aria-label="로그인">
-   <h1>IDEATION STUDIO</h1>
+   <h1>ideastage</h1>
    {phase==='loading'?<p role="status">연결 확인 중…</p>:<>
     <p>{entered?'작업은 보존됩니다. 다시 로그인해 주세요.':'ChatGPT로 로그인하고 시작하세요.'}</p>
     {phase==='ready'&&<form action="/api/chatgpt/login" method="post" target="_blank" onSubmit={()=>setWaiting(true)}><button data-oai-siwc-button className="primary wide">Continue with ChatGPT</button></form>}

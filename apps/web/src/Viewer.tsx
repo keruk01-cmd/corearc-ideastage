@@ -93,7 +93,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
         renderer.render(scene,view);
       },
       fit: () => {
-        const framing=s.bounds.clone();if(s.model&&propsRef.current.human)framing.expandByObject(s.human);
+        const framing=s.bounds.clone();if(s.model&&s.human.visible)framing.expandByObject(s.human);
         const center = framing.getCenter(new THREE.Vector3());
         const size = framing.getSize(new THREE.Vector3()); const radius = Math.max(size.length()*.5,1);
         const mode = s.mode;
@@ -162,7 +162,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
         s.camera.updateProjectionMatrix();s.controls.update();s.render();propsRef.current.onAligned?.();return;
       }
       let object:THREE.Object3D|null=hit.object;while(object&&!object.userData.object_id)object=object.parent;
-      if(!propsRef.current.measuring){if(object)propsRef.current.onSelect?.(object.userData.object_id);return;}
+      if(!propsRef.current.measuring){propsRef.current.onSelect?.(object?.userData.object_id||'all');return;}
       let point=hit.point.clone(),snap=false,nearest=16;
       const mesh=hit.object as THREE.Mesh;const positions=mesh.geometry.getAttribute('position');
       for(let i=0;i<positions.count;i++){const candidate=new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld),screen=candidate.clone().project(viewCamera);const px=rect.left+(screen.x+1)*rect.width/2,py=rect.top+(1-screen.y)*rect.height/2;const distance=Math.hypot(px-e.clientX,py-e.clientY);if(distance<nearest){nearest=distance;point=candidate;snap=true;}}
@@ -184,7 +184,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
       if(s.outline){s.scene.remove(s.outline.lines);dispose(s.outline.lines);s.outline=undefined;}
       s.model=gltf.scene;s.scene.add(gltf.scene);s.bounds.setFromObject(gltf.scene);
       const footprint=s.bounds.getSize(new THREE.Vector3());
-      humanPlacement(s.human,s.bounds,footprint);
+      humanPlacement(s.human,s.bounds,footprint);s.human.visible=propsRef.current.human&&footprint.y>=1.75;
       s.shadows.update(s.bounds,s.model,propsRef.current.shadows!==false&&!propsRef.current.wire,propsRef.current.azimuth,propsRef.current.elevation,propsRef.current.shadows);
       if(previous){s.scene.remove(previous);dispose(previous);}
       s.fit();setLoading(false);propsRef.current.onReady();
@@ -194,8 +194,8 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
   useEffect(()=>{if(state.current?.mode!==props.mode)state.current?.setMode(props.mode);},[props.mode]);
   useEffect(()=>{clearMeasurement();},[props.measuring]);
   useEffect(()=>{const s=state.current;if(!s)return;s.model?.traverse(o=>{if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){let node:THREE.Object3D|null=o;while(node&&!node.userData.object_id)node=node.parent;const selected=props.target&&props.target!=='all'&&node?.userData.object_id===props.target;const finish=props.finishes[node?.userData.object_id]||props.finishes.all||defaultFinish;
- const physical=finishes[finish.kind];o.material.color.set(finish.color);o.material.roughness=finish.roughness??physical.roughness;o.material.metalness=physical.metalness;const opacity=finish.opacity??physical.opacity;if(o.material instanceof THREE.MeshPhysicalMaterial){o.material.ior=finish.ior??1.5;o.material.transmission=1-opacity;o.material.thickness=opacity<1?.08:0;}o.material.opacity=1;o.material.transparent=false;o.material.depthWrite=true;o.material.emissive.set(selected?'#222222':'#000000');o.material.needsUpdate=true;
+ const physical=finishes[finish.kind];o.material.color.set(selected?"#3996ff":finish.color);o.material.roughness=finish.roughness??physical.roughness;o.material.metalness=physical.metalness;const opacity=finish.opacity??physical.opacity;if(o.material instanceof THREE.MeshPhysicalMaterial){o.material.ior=finish.ior??1.5;o.material.transmission=1-opacity;o.geometry.computeBoundingBox();const extent=o.geometry.boundingBox!.getSize(new THREE.Vector3());o.material.thickness=opacity<1?Math.max(.001,Math.min(extent.x,extent.y,extent.z)):0;o.material.metalness*=opacity;}o.material.opacity=1;o.material.transparent=false;o.material.depthWrite=true;o.material.emissive.set(selected?'#144c8a':'#000000');o.material.needsUpdate=true;
  }});if(props.edges&&s.model&&!s.outline){s.outline=modelOutline(s.model);s.scene.add(s.outline.lines);}s.render();},[props.target,loading,props.finishes,props.edges,props.sample.glb]);
-  useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});if(s.camera instanceof THREE.PerspectiveCamera){s.camera.fov=props.fov;s.camera.updateProjectionMatrix();}s.shadows.update(s.bounds,s.model,props.shadows!==false&&!props.wire,props.azimuth,props.elevation,props.shadows);s.render();},[props.grid,props.human,props.wire,props.locked,props.shadows,props.azimuth,props.elevation,props.fov]);
+  useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human&&s.bounds.max.y-s.bounds.min.y>=1.75;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});if(s.camera instanceof THREE.PerspectiveCamera){s.camera.fov=props.fov;s.camera.updateProjectionMatrix();}s.shadows.update(s.bounds,s.model,props.shadows!==false&&!props.wire,props.azimuth,props.elevation,props.shadows);s.render();},[props.grid,props.human,props.wire,props.locked,props.shadows,props.azimuth,props.elevation,props.fov]);
   return <div className="viewer" ref={host} data-testid="viewer"><div className="grid-label">{props.grid ? `${spacing >= 1 ? `${spacing} m` : `${spacing*1000} mm`}` : ''}</div>{props.measuring&&<div className="measurement-label glass" role="status">{measurement||'모델 위의 두 점을 선택하세요'}</div>}{loading && <div className="viewer-loading"><span className="spinner"/>모델 불러오는 중</div>}</div>;
 });

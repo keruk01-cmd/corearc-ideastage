@@ -260,3 +260,9 @@ Validation included TypeScript and Vite builds, 49 unit tests, four Chromium fix
 Published build 20261210071416741-54d5dd and updated the Supabase ideastage function. The client associates newly submitted sketch images with camera parameters, aspect and stroke colors. Display-only edges use shared topology and facing tests. Account-scoped browser storage holds project membership, order and display titles. Desktop composer accepts dropped media.
 
 Verified the public build ID. Company API smoke test with GPT-6.2 Astra generated and compiled 48 Villa Savoye mesh parts including pilotis, entrance, window bands, terrace and ramp. Accuracy against surveyed drawings and physical iPad behavior remain unmeasured.
+
+## 2026-12-10 ideastage materials and automatic version publishing
+
+The client automatically publishes validated revisions, keeps old versions, and supports uniform scale as a new version. The camera, lighting and material dialogs are separate. Models under 1.75 m tall hide the scale figure. New optical controls separate refraction clarity from reflection roughness. AI finish records and actual reasoning effort travel through the model API. Visual inputs use up to 1600 px and up to twelve video frames.
+
+Verified 51 unit tests and ten Chromium workflows across the client, mesh and view-panel suites. A real Astra image request at default high effort returned separate glass and metal settings, including a glass plate with IOR 1.52 and opacity 0.12. Production release build 20261210073457925-c9f7f1. Physical iPad palm rejection, visual accuracy against surveyed geometry and optical accuracy against measured materials remain unverified.

@@ -1,4 +1,4 @@
-import {MeshPhysicalMaterial} from 'three';
+import {MeshPhysicalMaterial,ShaderChunk} from 'three';
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function prepareSurface(mesh,index,wire=false){
@@ -9,6 +9,8 @@ export function prepareSurface(mesh,index,wire=false){
  mesh.material=new MeshPhysicalMaterial({color:'#e4e8dd',roughness:.86,metalness:0,wireframe:wire,
   // Stable depth tie-break for coplanar faces; does not move or modify saved geometry.
   polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:index+1});
+  // Gloss controls surface reflection independently from clarity of transmitted light.
+  mesh.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_fragment>',ShaderChunk.transmission_fragment.replace('n, v, material.roughness,','n, v, 0.0,'));};
 }
 export function updateDepthRange(camera,bounds,target){
  const radius=Math.max(bounds.getBoundingSphere({center:target.clone(),radius:0}).radius,.01);
