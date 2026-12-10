@@ -1,5 +1,5 @@
 ﻿import {test,expect} from '@playwright/test';
-import {authenticatedFixture,createFixture} from './helpers';
+import {authenticatedFixture,createFixture,fixtureAPI,versions} from './helpers';
 
 test('새 채팅에서 이전 모델과 미완성 대화를 다시 연다',async ({context,page})=>{
  await authenticatedFixture(context);
@@ -60,4 +60,15 @@ test('swipe reveals delete and removing a project keeps its chats accessible',as
  }
  await swipe(title.locator('..'));await expect(title).toHaveCount(0);await expect(chat).toBeVisible();
  await swipe(chat.locator('..'));await menu.click();await expect(chat).toHaveCount(0);
+});
+
+test('two chats generate concurrently and the background result stays unread until opened',async({context,page})=>{
+ await authenticatedFixture(context);await fixtureAPI(page);
+ const resume=new Map<string,()=>void>();await page.route('**/api/model-plan',async route=>{await new Promise<void>(resolve=>resume.set(route.request().postDataJSON().prompt,resolve));await route.fallback();});
+ await page.goto('/');const input=page.getByLabel('AI 요청'),menu=page.getByRole('button',{name:'메뉴',exact:true});
+ await input.fill('채팅 A');await input.press('Enter');await expect.poll(()=>resume.has('채팅 A')).toBe(true);
+ await menu.click();await page.getByRole('button',{name:'새 채팅',exact:true}).click();await input.fill('채팅 B');await input.press('Enter');
+ await expect.poll(()=>resume.size).toBe(2);resume.get('채팅 A')!();await expect.poll(async()=>(await versions(page)).length).toBe(1);
+ await expect(page.getByRole('button',{name:'생성 중지'})).toBeVisible();resume.get('채팅 B')!();await expect.poll(async()=>(await versions(page)).length).toBe(2);
+ await menu.click();const unread=page.getByRole('button',{name:/채팅 A.*읽지 않은 모델/});await expect(unread).toBeVisible();await unread.click();await menu.click();await expect(unread).toHaveCount(0);
 });

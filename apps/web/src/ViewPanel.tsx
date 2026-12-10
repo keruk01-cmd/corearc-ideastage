@@ -1,7 +1,7 @@
 import ViewCube from './ViewCube';
 import ColorSpectrum from './ColorSpectrum';
 ﻿import {useState} from 'react';
-import {Camera,Sun,PaintBucket} from 'lucide-react';
+import {Camera,Sun,PaintBucket,Scan,SquareDashedMousePointer} from 'lucide-react';
 import {finishes,type Finish} from './finishes';
 import type {ViewMode} from './types';
 
@@ -12,7 +12,7 @@ function Angle({label,value,min,max,change,disabled}:{label:string;value:number;
 export default function ViewPanel(p:Props){
  const [open,setOpen]=useState<"카메라"|"태양"|"재질"|null>(null);
  return <aside className="view-panel glass">{(["카메라","태양","재질"] as const).map(k=><button key={k} className="view-trigger" title={k} aria-label={k} aria-expanded={open===k} onClick={()=>setOpen(open===k?null:k)}>{k==="카메라"?<Camera size={15}/>:k==="태양"?<Sun size={15}/>:<PaintBucket size={15}/>}</button>)}
- {open&&<div className="view-options" role="dialog" aria-label={open}>{open==="카메라"&&<fieldset disabled={p.locked}><legend>카메라</legend><ViewCube orbit={p.orbit} orient={p.orient}/><div className="cad-faces">{[["화면 맞춤",p.fit],["면 정렬",p.align],["길이 측정",p.measure]].map(([name,action])=><button key={String(name)} disabled={!p.ready} onClick={()=>{(action as ()=>void)();setOpen(null);}}>{String(name)}</button>)}</div><div className="view-segments">{([['iso','ISO'],['perspective','투시'],['two-point','2점투시']] as const).map(([id,label])=><button key={id} aria-pressed={p.mode===id} onClick={()=>p.setMode(id)}>{label}</button>)}</div>
+ {open&&<div className="view-options" role="dialog" aria-label={open}>{open==="카메라"&&<fieldset disabled={p.locked}><legend>카메라</legend><ViewCube orbit={p.orbit} orient={p.orient}/><div className="cad-faces"><button aria-label="화면 맞춤" title="화면 맞춤" disabled={!p.ready} onClick={()=>{p.fit();setOpen(null);}}><Scan/></button><button aria-label="면 정렬" title="면 정렬" disabled={!p.ready} onClick={()=>{p.align();setOpen(null);}}><SquareDashedMousePointer/></button></div><div className="view-segments">{([['iso','ISO'],['perspective','투시'],['two-point','2점투시']] as const).map(([id,label])=><button key={id} aria-pressed={p.mode===id} onClick={()=>p.setMode(id)}>{label}</button>)}</div>
  <Angle label="시야각" value={p.fov} min={20} max={95} change={p.setFov} disabled={p.mode!=='perspective'&&p.mode!=='two-point'}/><label><input type="checkbox" checked={p.edges} onChange={e=>p.setEdges(e.target.checked)}/>외곽선</label><label><input type="checkbox" checked={p.wire} onChange={e=>p.setWire(e.target.checked)}/>와이어프레임</label></fieldset>}
  {open==="태양"&&<fieldset><legend>태양과 그림자</legend><label>그림자 선명 ↔ 부드러움<input aria-label="그림자 부드러움" type="range" min="0" max="100" value={p.softness} disabled={!p.sun} onChange={e=>p.setSoftness(+e.target.value)}/></label><label><input type="checkbox" checked={p.sun} onChange={e=>p.setSun(e.target.checked)}/>태양</label>
  <Angle label="태양 방향" value={p.azimuth} min={0} max={359} change={p.setAzimuth} disabled={!p.sun}/><Angle label="태양 고도" value={p.elevation} min={1} max={90} change={p.setElevation} disabled={!p.sun}/>
