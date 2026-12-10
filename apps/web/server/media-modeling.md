@@ -19,6 +19,7 @@ Use the reference images supplied with this request, including earlier images fr
 First identify the physical subject from the pictures. Separate what the user wants preserved from what they want redesigned. If the prompt names a category, confirm it against the images; if no category is named infer it from the visible components, setting and scale cues. In the summary name the inferred subject and any assumption that materially changes its geometry.
 
 ### Architecture
+For an existing building count visible storeys and bays from each reference, distinguish solid end bays, pilotis openings and atypical storeys. Check opening-to-wall and sill-to-storey ratios. Establish dimensions from the supplied scale when available. For a concept sketch infer only the rules needed for the design. Use the facade recipe for actual openings and frames.
 Establish envelope, level heights, structural bays, setbacks, openings and circulation in that order. Use orthogonal facade and section evidence where available. Preserve structural spacing and voids when simplifying. For a requested Brutalist interpretation prioritize heavy structural volumes, deep reveals and concrete joints. For minimalism prioritize precise alignments, flush planes and deliberate openings. For a named architect identify the referenced work or its characteristic proportion, circulation, massing and treatment of light. Apply a style only when requested; accurate reproduction takes precedence for a scan request.
 
 ### Industrial design and products

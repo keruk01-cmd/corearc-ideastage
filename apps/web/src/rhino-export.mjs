@@ -1,3 +1,4 @@
+import {facadeParts} from "./facade.mjs";
 import {Matrix4,Euler} from 'three';
 import {panelOutline,polygon,validateMeshes} from './mesh-core.mjs';
 
@@ -22,7 +23,12 @@ function editableShape(r,o,mesh){
  const owned=[];const own=v=>{if(v?.delete)owned.push(v);return v;};
  let shape;let sx=1,sy=1,sz=1;
  try{
-  if(o.kind==='loft')shape=loftPatches(r,o);
+  if(o.kind==='facade'){
+   shape=[];for(const {center:[a,b,c],size:[w,h,d]} of facadeParts(o)){
+    const box=new r.BoundingBox([a-w/2,-c-d/2,b-h/2],[a+w/2,-c+d/2,b+h/2]);
+    try{shape.push(r.Brep.createFromBoundingBox(box));}finally{box.delete();}
+   }
+  }else if(o.kind==='loft')shape=loftPatches(r,o);
   else if(o.kind==='box')shape=r.Brep.createFromBoundingBox(own(new r.BoundingBox([-x/2,-d/2,-h/2],[x/2,d/2,h/2])));
   else if(o.kind==='sphere'){shape=r.Brep.createFromSphere(own(new r.Sphere([0,0,0],1)));sx=x/2;sy=d/2;sz=h/2;}
   else if(o.kind==='cylinder'){
@@ -74,7 +80,8 @@ export function rhino8Bytes(r,meshes,editable=true){
     attributes.name=source.name;attributes.setUserString('ideation_object_id',source.id);
     if(editable&&source.recipe){
      const shape=editableShape(r,source.recipe,mesh),parts=Array.isArray(shape)?shape:[shape];
-     try{for(const part of parts){doc.objects().add(part,attributes);expected.push({brep:true});}}finally{parts.forEach(p=>p.delete());}
+     const names=source.recipe.kind==='facade'?facadeParts(source.recipe).map(p=>source.name+' '+p.name):null;
+     try{for(const [i,part] of parts.entries()){if(names)attributes.name=names[i];doc.objects().add(part,attributes);expected.push({brep:true});}}finally{parts.forEach(p=>p.delete());}
     }else{doc.objects().add(mesh,attributes);expected.push({brep:false,source});}
    }finally{mesh.delete();attributes.delete();}
   }
