@@ -11,6 +11,8 @@ async function device(browser,id,legacy=false,tablet=false){
  const context=await browser.newContext({...tablet?devices['iPad Pro 11']: {},serviceWorkers:'block'});
  const token=tokenFor(id);
  await context.addInitScript(({id,token})=>{
+  window.sawLogin=false;
+  new MutationObserver(()=>{if(document.querySelector('.login-card'))window.sawLogin=true;}).observe(document,{childList:true,subtree:true});
   localStorage.setItem('ideastage-auth',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:{id,email:'fixture@example.invalid',app_metadata:{provider:'google'},user_metadata:{}}}));
  },{id,token});
  await context.route(site+'**',async route=>{
@@ -52,7 +54,7 @@ async function device(browser,id,legacy=false,tablet=false){
    };open.onerror=()=>reject(open.error);
   }),id);
  }
- await page.goto(site);await expect(page.getByLabel('AI 요청')).toBeVisible();if(tablet)await page.getByRole('button',{name:'설치 안내 닫기'}).click();return page;
+ await page.goto(site);await expect(page.getByLabel('AI 요청')).toBeVisible();assert.equal(await page.evaluate(()=>window.sawLogin),false,'restoring a saved session must skip the login card');if(tablet)await page.getByRole('button',{name:'설치 안내 닫기'}).click();return page;
 }
 async function run(){
  const browser=await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -64,7 +66,7 @@ async function run(){
   await pc.getByLabel('AI 요청').fill('모델 동기화 테스트');await pc.getByLabel('AI 요청').press('Enter');
   await expect(pc.locator('.viewer canvas')).toBeVisible();
   await pc.getByRole('button',{name:'메뉴',exact:true}).click();
-  pc.once('dialog',d=>d.accept('스터디 폴더'));await pc.getByRole('button',{name:'새 프로젝트'}).click();
+  await pc.getByRole('button',{name:'새 프로젝트'}).click();await pc.getByRole('textbox',{name:'이름',exact:true}).fill('스터디 폴더');await pc.getByRole('button',{name:'저장',exact:true}).click();
   await expect.poll(()=>[...records.values()].filter(row=>row.item.startsWith('version:')).length).toBe(1);
   await expect.poll(()=>[...records.values()].some(row=>row.item.startsWith('setting:project/'))).toBeTruthy();
   records.set('unavailable',{owner:main,item:'version:000-unavailable',stamp:'0000000000000-version',parts:1});
@@ -79,7 +81,7 @@ async function run(){
   }),main));
   await pad.getByRole('button',{name:'카메라',exact:true}).click();
   await pad.getByRole('button',{name:'메뉴',exact:true}).click();
-  pad.once('dialog',d=>d.accept('수정된 폴더'));await pad.getByLabel('스터디 폴더 이름 변경').click();
+  await pad.getByLabel('스터디 폴더 이름 변경').click();await pad.getByRole('textbox',{name:'이름',exact:true}).fill('수정된 폴더');await pad.getByRole('button',{name:'저장',exact:true}).click();
   await expect.poll(async()=>{await pc.evaluate(()=>window.dispatchEvent(new Event('focus')));return await pc.getByRole('button',{name:'수정된 폴더',exact:true}).isVisible();},{intervals:[1000],timeout:12000}).toBeTruthy();
   const separate=await device(browser,other);await separate.getByRole('button',{name:'메뉴',exact:true}).click();
   await expect(separate.getByRole('button',{name:'수정된 폴더',exact:true})).toHaveCount(0);

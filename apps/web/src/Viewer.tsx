@@ -14,6 +14,38 @@ import type { CameraState, Sample, ViewerHandle, ViewMode } from './types';
 type Props = { dark?:boolean; sample: Sample; mode: ViewMode; grid: boolean; human: boolean; wire: boolean; softness?:number;shadows?:boolean; fov:number; azimuth:number; elevation:number; edges:boolean; finishes:Finishes; locked: boolean; aligning?:boolean; onAligned?:()=>void; measuring?:boolean; target?:string; onSelect?:(id:string)=>void; onReady: () => void; onError: (message: string) => void };
 type SceneState = { outline?:ReturnType<typeof modelOutline>; mode: ViewMode; renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; controls: OrbitControls; model?: THREE.Group; grid: THREE.Points; human: THREE.Group; bounds: THREE.Box3; shadows:ReturnType<typeof createShadows>; render: () => void; setMode: (mode: ViewMode, fit?: boolean, up?:number[]) => void; fit: () => void };
 
+function applyAppearance(s:SceneState,props:Props){
+ s.model?.traverse(mesh=>{
+  if(!(mesh instanceof THREE.Mesh)||!(mesh.material instanceof THREE.MeshPhysicalMaterial))return;
+  let node:THREE.Object3D|null=mesh;
+  while(node&&!node.userData.object_id)node=node.parent;
+  const id=node?.userData.object_id;
+  const selected=id&&props.target===id;
+  const finish=props.finishes[id]||props.finishes.all||defaultFinish;
+  const preset=finishes[finish.kind],material=mesh.material;
+  const opacity=THREE.MathUtils.clamp(finish.opacity??preset.opacity,0,1);
+  material.map=material.bumpMap=finishMap(finish.kind);
+  material.bumpScale=finish.kind==='brick'?.007:finish.kind==='timber'?.001:.002;
+  material.color.set(finish.color);
+  if(selected)material.color.lerp(new THREE.Color('#3996ff'),.24);
+  material.emissive.set(selected?'#144c8a':'#000000');
+  material.roughness=finish.roughness??preset.roughness;
+  material.metalness=preset.metalness*opacity;
+  material.ior=finish.ior??1.5;
+  material.transmission=opacity>0&&opacity<1?1-opacity:0;
+  mesh.geometry.computeBoundingBox();
+  const size=mesh.geometry.boundingBox!.getSize(new THREE.Vector3());
+  material.thickness=opacity<1?Math.max(.001,Math.min(size.x,size.y,size.z)):0;
+  material.transparent=opacity<1;
+  material.depthWrite=opacity>=1;
+  material.opacity=opacity;
+  mesh.castShadow=props.shadows!==false&&!props.wire&&opacity>0;
+  s.renderer.shadowMap.needsUpdate=true;
+  material.needsUpdate=true;
+ });
+ if(props.edges&&s.model&&!s.outline){s.outline=modelOutline(s.model);s.scene.add(s.outline.lines);}
+}
+
 function dispose(group: THREE.Object3D) {
   group.traverse(object => { const mesh = object as THREE.Mesh; mesh.geometry?.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose()); });
 }
@@ -188,6 +220,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
       let surfaceIndex=0;gltf.scene.traverse(object=>{if(object instanceof THREE.Mesh)prepareSurface(object,surfaceIndex++,propsRef.current.wire);});
       if(s.outline){s.scene.remove(s.outline.lines);dispose(s.outline.lines);s.outline=undefined;}
       s.model=gltf.scene;s.scene.add(gltf.scene);s.bounds.setFromObject(gltf.scene);
+      applyAppearance(s,propsRef.current);
       const footprint=s.bounds.getSize(new THREE.Vector3());
       humanPlacement(s.human,s.bounds,footprint);s.human.visible=propsRef.current.human&&footprint.y>=1.75;
       s.shadows.update(s.bounds,s.model,propsRef.current.shadows!==false&&!propsRef.current.wire,propsRef.current.azimuth,propsRef.current.elevation,propsRef.current.shadows,propsRef.current.softness);
@@ -198,9 +231,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
   },[props.sample.glb]);
   useEffect(()=>{if(state.current?.mode!==props.mode)state.current?.setMode(props.mode);},[props.mode]);
   useEffect(()=>{clearMeasurement();},[props.measuring]);
-  useEffect(()=>{const s=state.current;if(!s)return;s.model?.traverse(o=>{if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){let node:THREE.Object3D|null=o;while(node&&!node.userData.object_id)node=node.parent;const selected=props.target&&props.target!=='all'&&node?.userData.object_id===props.target;const finish=props.finishes[node?.userData.object_id]||props.finishes.all||defaultFinish;
- const physical=finishes[finish.kind];const texture=finishMap(finish.kind);o.material.map=texture;o.material.bumpMap=texture;o.material.bumpScale=finish.kind==="brick"?.007:finish.kind==="timber"?.001:.002;o.material.color.set(selected?"#3996ff":finish.color);o.material.roughness=finish.roughness??physical.roughness;o.material.metalness=physical.metalness;const opacity=finish.opacity??physical.opacity;if(o.material instanceof THREE.MeshPhysicalMaterial){o.material.ior=finish.ior??1.5;o.material.transmission=1-opacity;o.geometry.computeBoundingBox();const extent=o.geometry.boundingBox!.getSize(new THREE.Vector3());o.material.thickness=opacity<1?Math.max(.001,Math.min(extent.x,extent.y,extent.z)):0;o.material.metalness*=opacity;}o.material.opacity=1;o.material.transparent=false;o.material.depthWrite=true;o.material.emissive.set(selected?'#144c8a':'#000000');o.material.needsUpdate=true;
- }});if(props.edges&&s.model&&!s.outline){s.outline=modelOutline(s.model);s.scene.add(s.outline.lines);}s.render();},[props.target,loading,props.finishes,props.edges,props.sample.glb]);
+  useEffect(()=>{if(state.current){applyAppearance(state.current,props);state.current.render();}},[props.target,props.finishes,props.edges]);
   useEffect(()=>{const s=state.current;if(!s)return;s.grid.visible=props.grid;s.human.visible=props.human&&s.bounds.max.y-s.bounds.min.y>=1.75;s.controls.enabled=!props.locked;s.model?.traverse(o=>{if(o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial)o.material.wireframe=props.wire;});if(s.camera instanceof THREE.PerspectiveCamera){s.camera.fov=props.fov;s.camera.updateProjectionMatrix();}s.shadows.update(s.bounds,s.model,props.shadows!==false&&!props.wire,props.azimuth,props.elevation,props.shadows,props.softness);s.render();},[props.dark,props.grid,props.human,props.wire,props.locked,props.shadows,props.azimuth,props.elevation,props.softness,props.fov]);
   return <div className="viewer" ref={host} data-testid="viewer"><div className="grid-label">{props.grid ? `${spacing >= 1 ? `${spacing} m` : `${spacing*1000} mm`}` : ''}</div>{props.measuring&&<div className="measurement-label glass" role="status">{measurement||'모델 위의 두 점을 선택하세요'}</div>}{loading && <div className="viewer-loading"><span className="spinner"/>모델 불러오는 중</div>}</div>;
 });

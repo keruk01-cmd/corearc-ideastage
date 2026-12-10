@@ -74,3 +74,30 @@
 .view-panel :is(.cad-faces,.view-segments) button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 3px;min-height:55px;font-size:12px;line-height:1.2;white-space:nowrap}
 .view-panel :is(.cad-faces,.view-segments) button svg{width:26px;height:26px}
 .canvas-app[data-theme=dark] .view-segments button[aria-pressed=true]{background:#eee;color:#191919}
+
+.canvas-app,.canvas-app *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.canvas-app :is(input,textarea,[contenteditable=true]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.model-undo{left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 152px)}
+.view-panel .view-trigger[aria-expanded=true]{background:#272727;color:white;border-radius:10px}
+.canvas-app[data-theme=dark] .view-trigger[aria-expanded=true]{background:#eee;color:#222}
+.material-hint{margin:8px;font-size:14px}
+.sidebar-row{position:relative;overflow:hidden;border-radius:9px}
+.sidebar-row-content{position:relative;display:flex;align-items:center;background:#f8f8f8;transition:transform .18s ease-out}
+.canvas-app[data-theme=dark] .sidebar-row-content{background:#282b30}
+.sidebar-row-content>h2,.sidebar-row-content>[data-row-name]{flex:1;min-width:0}
+.recent-chats .sidebar-row h2{font-size:14px;opacity:1;margin:0}
+.recent-chats [data-row-name]{touch-action:none;cursor:grab}
+.recent-chats [data-row-name] span{pointer-events:none}
+.recent-chats .row-action{width:36px;flex:none;justify-content:center;padding:6px}
+.recent-chats .row-action svg{width:15px;height:15px}
+.recent-chats .delete-row,.recent-chats .delete-row:hover{position:absolute;inset:0 0 0 auto;width:68px;justify-content:center;border-radius:0;background:#bd2530;color:#fff}
+.sidebar-row[data-dragging] .sidebar-row-content{opacity:.67;cursor:grabbing}
+.recent-chats [data-drop]{box-shadow:inset 0 2px currentColor}
+.canvas-app .rename-dialog{width:min(320px,85vw);border:1px solid #bbb;border-radius:16px;padding:20px;background:Canvas;color:CanvasText;box-shadow:0 12px 48px #0002}
+.rename-dialog::backdrop{background:#0005}
+.recent-chats .rename-dialog h2{margin:0 0 16px;font-size:16px;opacity:1}
+.rename-dialog input{box-sizing:border-box;width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid #999;border-radius:8px}
+.rename-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.recent-chats .rename-dialog button{width:auto}.recent-chats .rename-dialog button[type=submit]{background:#262626;color:white}
+
+.view-panel .view-options{position:absolute;right:0;top:calc(100% + 6px);border:1px solid #ddd;border-radius:12px;background:#fff;box-shadow:0 5px 24px #0001}

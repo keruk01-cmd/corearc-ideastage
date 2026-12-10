@@ -18,7 +18,7 @@ export function createShadows(renderer,scene,sun){
    sun.visible=sunEnabled;sun.target.position.copy(center);sun.position.copy(center).addScaledVector(new Vector3(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)),radius*4);
    const camera=sun.shadow.camera;camera.left=camera.bottom=-radius*3;camera.right=camera.top=radius*3;camera.near=radius*.01;camera.far=radius*10;camera.updateProjectionMatrix();
    sun.shadow.normalBias=radius*.001;
-   model?.traverse(o=>{if(o.isMesh){o.castShadow=enabled;o.receiveShadow=enabled;}});
+   model?.traverse(o=>{if(o.isMesh){o.castShadow=enabled&&o.material.opacity>0;o.receiveShadow=enabled;}});
    ground.visible=enabled;sun.castShadow=enabled;renderer.shadowMap.enabled=enabled;renderer.shadowMap.needsUpdate=true;
   },
   dispose(){sun.shadow.dispose();}

@@ -23,6 +23,7 @@ export default function SessionGate({children}:{children:ReactNode}){
  const connected=phase==='ready'&&status?.connected===true;
  const showWorkspace=entered&&(connected||status?.mode==='company'||phase==='error'||phase==='unavailable');
  const selectModel=async(model:string)=>{if(hosted&&status?.models.some(item=>item.id===model)){localStorage.setItem(workspaceKey('ideastage-model'),model);setStatus({...status,model});return;}const r=await studioFetch('/api/chatgpt/model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('model');const next=await r.json();if(!next.connected||next.model!==model)throw Error('model');setStatus(next);};
+ if(!entered&&phase==='loading')return <main className="login-screen" role="status" aria-label="작업 공간 여는 중"><span className="spinner"/></main>;
  return <SessionContext.Provider value={{status,refresh,selectModel}}>
   {entered&&<div hidden={!showWorkspace} inert={!showWorkspace}>{children}</div>}
   {!showWorkspace&&<main className="login-screen"><section className="login-card glass" aria-label="로그인">

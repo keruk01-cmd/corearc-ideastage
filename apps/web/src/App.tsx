@@ -8,7 +8,7 @@ import {InkColor} from './ColorSpectrum';
 import {frameColors} from './media';
 import {workspaceKey,studioFetch,hosted} from './hosted';
 import {useEffect,useRef,useState} from 'react';
-import {ChevronDown,MessageCircle,SquarePen,Menu,Upload,X,Undo2,Redo2,Settings2,Check,Box,Camera} from 'lucide-react';
+import {ChevronDown,MessageCircle,SquarePen,Menu,Upload,X,Undo2,Redo2,Settings2,Check,Box} from 'lucide-react';
 import ChatProjects from './ChatProjects';
 import {chatGroups} from './chatGroups';
 import ViewPanel from './ViewPanel';
@@ -98,8 +98,49 @@ export default function App(){
  const choose=async(id:string)=>{if(mediaBusy&&!busy)return;const key=groups.find(g=>g.ids.has(id))?.chatId||id||'create';setUnread(old=>old.filter(k=>k!==key));if(id===selected){setMenu(false);setPanel(null);return;}try{if(dirty)await writeNote(selected,note);setReady(false);visible.current=id;setSelected(id);setMenu(false);localStorage.setItem(workspaceKey('ideation-last-model'),id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
  const [redoVersions,setRedoVersions]=useState<Record<string,string>>({});
  const undoTarget=currentVersion?.parent??(currentVersion?.draftId==='create'?'':currentVersion?.draftId);
- const redoTarget=redoVersions[selected]||versions.filter(v=>v.parent===selected).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0]?.id;
- const undoModel=()=>{if(undoTarget===undefined)return;setRedoVersions(old=>({...old,[undoTarget]:selected}));void choose(undoTarget);};
+ const redoTarget=redoVersions[selected]??versions.filter(v=>v.parent===selected).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0]?.id;
+ type MaterialChange={target:string;before?:Finish;after:Finish;gesture:number};
+ const timelines=useRef(new Map<string,{entries:MaterialChange[];cursor:number}>());
+ const gesture=useRef(Date.now());
+ const historyKey=workspaceKey('material-history:'+selected);
+ if(selected&&!timelines.current.has(selected)){
+  let history:{entries:MaterialChange[];cursor:number}={entries:[],cursor:0};
+  try{
+   const saved=JSON.parse(localStorage.getItem(historyKey)||'null');
+   if(Array.isArray(saved?.entries)&&Number.isInteger(saved.cursor)&&saved.cursor>=0&&saved.cursor<=saved.entries.length)history=saved;
+  }catch{/* Local history can be rebuilt from subsequent edits. */}
+  timelines.current.set(selected,history);
+ }
+ const timeline=timelines.current.get(selected);
+ const persistHistory=()=>{try{localStorage.setItem(historyKey,JSON.stringify(timelines.current.get(selected)));}catch{/* Undo remains available in this session. */}};
+ const materialTarget=ready&&target!=='all'&&objects.find(o=>o.id===target);
+ const editMaterial=(next:Finish)=>{
+  if(!materialTarget)return;
+  const before=materials[target];
+  if(JSON.stringify(before)===JSON.stringify(next))return;
+  const history=timeline||{entries:[],cursor:0};
+  history.entries.splice(history.cursor);
+  const last=history.entries[history.cursor-1];
+  if(last&&last.target===target&&last.gesture===gesture.current)last.after=next;
+  else{history.entries.push({target,before,after:next,gesture:gesture.current});history.cursor++;}
+  timelines.current.set(selected,history);
+  setRedoVersions(old=>({...old,[selected]:''}));persistHistory();
+  saveFinishes(selected,{...materials,[target]:next});
+ };
+ const replayMaterial=(forward:boolean)=>{
+  if(!timeline)return false;
+  const change=timeline.entries[timeline.cursor+(forward?0:-1)];
+  if(!change)return false;
+  const expected=forward?change.before:change.after;
+  if(JSON.stringify(materials[change.target])!==JSON.stringify(expected)){
+   timeline.entries=[];timeline.cursor=0;persistHistory();setToast('다른 기기에서 바뀐 재질을 유지했습니다.');return true;
+  }
+  const next={...materials},value=forward?change.after:change.before;
+  if(value)next[change.target]=value;else delete next[change.target];
+  timeline.cursor+=forward?1:-1;gesture.current++;persistHistory();
+  saveFinishes(selected,next);return true;
+ };
+ const undoModel=()=>{if(replayMaterial(false))return;if(undoTarget===undefined)return;setRedoVersions(old=>({...old,[undoTarget]:selected}));void choose(undoTarget);};
  const startMarkup=(index?:number)=>{if(!ready||noteLoading)return;setMeasuring(false);setMenu(false);setAligning(false);setPanel(null);const views=[...(note.views||[])];const active={strokes:note.strokes,snapshot:note.snapshot,camera:note.camera,aspect:note.aspect};
  if(index!==undefined){const view=index<0?active:views.splice(index,1)[0];if(!view)return;if(index>=0&&active.strokes.length)views.push(active);edit({...view,views});if(view.camera){if(view.camera.fov)setFov(view.camera.fov);setMode(view.camera.mode as ViewMode);viewer.current?.restore(view.camera);}}
  else {if(active.strokes.length)views.push(active);if(views.length>=8){setError('한 번에 스케치 8장까지 추가할 수 있습니다.');return;}setRedo([]);const rect=viewport.current!.getBoundingClientRect();edit({views,strokes:[],snapshot:viewer.current?.capture(true),camera:viewer.current?.camera(),aspect:rect.width/rect.height});}setMarking(true);};
@@ -157,14 +198,13 @@ export default function App(){
   signal.throwIfAborted();task.committing=true;progress("save","모델 저장 중…");await commitVersion(v,{...materials,...Object.fromEntries((result.plan.finishes||[]).map((item:any)=>[item.id,item.finish]))},task.start);outcome=reused?"reused":"done";if(!reused)recordTime(input.model,input.effort,images.length,(performance.now()-started)/1000);
  }catch(e){if(signal.aborted){outcome='cancelled';const confirmed=!ticket||await cancelJob(ticket);ticket=undefined;if(!confirmed)setError('중지 요청을 서버에서 확인하지 못했습니다. 이 결과는 적용되지 않습니다.');else setToast('생성을 중지했습니다.');}else setError(e instanceof Error?e.message:'AI 생성에 실패했습니다.');}finally{track('finished');if(hosted)void studioFetch('/api/timing',{method:'POST',headers:{'Content-Type':'application/json','x-ideastage-model':input.model},body:JSON.stringify({id:crypto.randomUUID(),effort:input.effort,outcome,stages:Object.fromEntries(Object.entries(stages).map(([k,v])=>[k,Math.round(v)])),total:Math.round(performance.now()-began)})}).catch(()=>{});if(ticket)void jobRequest('release',ticket).catch(()=>{});jobs.current.delete(chatKey);redrawJobs();}};
  const commitVersion=async(v:ModelVersion,finish:Finishes,start:number)=>{v.finishes=finish;await publishVersion(v);if(hosted)window.dispatchEvent(new Event('ideastage-local-change'));setRedoVersions(old=>({...old,[selected]:v.id}));setToast("모델 생성 완료 · "+Math.max(1,Math.round((Date.now()-start)/1000))+"초 소요");playCompletion();setVersions(old=>[...old,versionSummary(v)]);if(visible.current!==selected||document.hidden){setUnread(old=>[...new Set([...old,chatKey])]);if(visible.current!==selected)return;}visible.current=v.id;setMarking(false);setMeasuring(false);setPanel(null);setReady(false);setSelected(v.id);localStorage.setItem(workspaceKey('ideation-last-model'),v.id);setDirty(false);setNote(empty());};
- const capture=()=>{const a=document.createElement('a');a.href=viewer.current?.capture()||'';a.download='ideation.png';a.click();};
  return <main className="canvas-app" data-theme={dark?"dark":"light"}>
   <section className="full-viewport" ref={viewport} aria-label="3D 작업 공간">
    {displayed&&<Viewer dark={dark} ref={viewer} sample={displayed} mode={mode} grid={grid} human={human} wire={wire} softness={softness} shadows={shadows} fov={fov} azimuth={azimuth} elevation={elevation} edges={edges} finishes={materials} locked={marking||measuring} measuring={measuring} aligning={aligning} onAligned={()=>{setMode('surface');setAligning(false);}} target={target} onSelect={id=>{if(!marking)setTarget(id);}} onReady={()=>setReady(true)} onError={setError}/>}
    {marking&&<div className="live-markup"><Markup erase={erase} strokes={note.strokes} onChange={strokes=>{edit({strokes});setRedo([]);}} color={ink} active onAspect={()=>{}}/></div>}
   </section>
-  <ViewPanel ready={ready} fit={()=>viewer.current?.fit()} align={()=>{setAligning(true);setMeasuring(false);}} measure={()=>{setAligning(false);setMeasuring(!measuring);}} wire={wire} setWire={setWire} orbit={(dx,dy)=>viewer.current?.orbit(dx,dy)} orient={direction=>{setMode("surface");viewer.current?.orient(direction);}} softness={softness} setSoftness={setSoftness} mode={mode} setMode={v=>{setAligning(false);setMode(v);}} fov={fov} setFov={setFov} sun={shadows} setSun={setShadows} azimuth={azimuth} setAzimuth={setAzimuth} elevation={elevation} setElevation={setElevation} edges={edges} setEdges={setEdges} locked={marking} finish={materials[target]||materials.all||defaultFinish} targetName={target==='all'?'전체 모델':objects.find(o=>o.id===target)?.name||'선택 객체'} onFinish={(v:Finish)=>saveFinishes(selected,target==='all'?{all:v}:{...materials,[target]:v})}/>
-  {!marking&&<div className="model-undo glass"><button aria-label="모델 실행 취소" title="모델 실행 취소" disabled={undoTarget===undefined||busy||mediaBusy} onClick={undoModel}><Undo2/></button><button aria-label="모델 다시 실행" title="모델 다시 실행" disabled={!redoTarget||busy||mediaBusy} onClick={()=>redoTarget&&void choose(redoTarget)}><Redo2/></button></div>}
+  <ViewPanel ready={ready} fit={()=>viewer.current?.fit()} align={()=>{setAligning(true);setMeasuring(false);}} measure={()=>{setAligning(false);setMeasuring(!measuring);}} wire={wire} setWire={setWire} orbit={(dx,dy)=>viewer.current?.orbit(dx,dy)} orient={direction=>{setMode("surface");viewer.current?.orient(direction);}} softness={softness} setSoftness={setSoftness} mode={mode} setMode={v=>{setAligning(false);setMode(v);}} fov={fov} setFov={setFov} sun={shadows} setSun={setShadows} azimuth={azimuth} setAzimuth={setAzimuth} elevation={elevation} setElevation={setElevation} edges={edges} setEdges={setEdges} locked={marking} finish={materials[target]||materials.all||defaultFinish} targetName={materialTarget?materialTarget.name:''} beginEdit={()=>{gesture.current++;}} onFinish={editMaterial}/>
+  {!marking&&<div className="model-undo glass"><button aria-label="모델 실행 취소" title="모델 실행 취소" disabled={(!timeline?.cursor&&undoTarget===undefined)||busy||mediaBusy} onClick={undoModel}><Undo2/></button><button aria-label="모델 다시 실행" title="모델 다시 실행" disabled={(!(timeline&&timeline.cursor<timeline.entries.length)&&!redoTarget)||busy||mediaBusy} onClick={()=>{if(!replayMaterial(true)&&redoTarget)void choose(redoTarget);}}><Redo2/></button></div>}
   <div className="unified-menu glass">
    <button className="menu-toggle" aria-label="메뉴" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu/></button>
    {menu&&<nav aria-label="작업 메뉴" className="menu-content">
@@ -183,7 +223,7 @@ export default function App(){
 
    {panel==='library'&&<><button className="secondary wide" onClick={()=>void choose('').then(()=>setPanel(null))}>빈 작업 열기</button>{chronologicalVersions(versions).reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><Box size={20}/><span>{v.title}<small>{new Date(v.createdAt).toLocaleString('ko-KR')}</small></span>{selected===v.id&&<Check size={17}/>}</button>)}</>}
    {(panel==='history'||panel==='chatHistory')&&<VersionHistory versions={panel==='history'?versions:versions.filter(v=>groups.find(g=>g.ids.has(selected))?.ids.has(v.id))} selected={selected} onChoose={id=>void choose(id)}/>}
-   {panel==='export'&&sourceSample&&<><ModelExport key={selected+JSON.stringify(materials)} title={sourceSample.title} meshes={async()=>(await currentMeshes()).map(m=>{const f=materials[m.id]||materials.all;return f?{...m,finish:{...finishPresets[f.kind],...f}}:m;})}/><button className="export-option" onClick={capture}><Camera/><span>화면 · PNG</span></button></>}
+   {panel==='export'&&sourceSample&&<><ModelExport key={selected+JSON.stringify(materials)} title={sourceSample.title} meshes={async()=>(await currentMeshes()).map(m=>{const f=materials[m.id]||materials.all;return f?{...m,finish:{...finishPresets[f.kind],...f}}:m;})}/></>}
    {panel==='settings'&&<><label className="setting-row">화면 모드<select value={dark?'dark':'light'} onChange={e=>{setDark(e.target.value==='dark');localStorage.setItem('ideastage-display',e.target.value);}}><option value="light">라이트</option><option value="dark">다크</option></select></label><button className="setting-row" onClick={()=>setPanel('history')}>버전 이력</button><ChatGPTConnection busy={busy||mediaBusy}/><button className="setting-row" aria-pressed={shadows} onClick={()=>setShadows(!shadows)}>그림자 {shadows?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setGrid(!grid)}>그리드 {grid?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setHuman(!human)}>인체 기준 {human?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setWire(!wire)}>와이어프레임 {wire?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setInstall(true)}>홈 화면에 설치</button><button className="secondary wide" disabled={update.status==='available'&&(anyBusy||dirty||marking||inputDirty||mediaBusy)} onClick={()=>void (update.status==='available'?update.apply():update.check())}>{update.status==='available'?'업데이트 적용':'업데이트 확인'}</button><p className="context-note">{update.status==='current'?'최신 버전':update.status==='offline'?'오프라인':update.status==='error'?'업데이트 확인 실패':update.status==='available'?'업데이트 대기':'업데이트 확인 중'}</p><p className="context-note" role="status">{hosted?syncStatus:'작업은 이 기기에 저장됩니다.'}</p>{hosted&&<button className="secondary wide" onClick={()=>window.dispatchEvent(new Event('ideastage-sync-now'))}>지금 동기화</button>}</>}
   </section>}
   <section className={"chat-dock glass"+(folded?" folded":"")} aria-label="모델 대화 입력" hidden={marking}>
