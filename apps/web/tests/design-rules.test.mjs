@@ -6,6 +6,7 @@ import {applyPlan,compileObject,output} from '../src/mesh-core.mjs';
 import {rhino8Bytes} from '../src/rhino-export.mjs';
 import {validatePlan} from '../server/model-api.mjs';
 import {buildingSources,checkResearch,explicitBuildingResearch} from '../server/building-sources.mjs';
+import {referenceOutlines} from '../src/reference-outline.mjs';
 const base={id:'structure',name:'structure',size:[12,6,9],rotation:[0,15,0],position:[3,3,4]};
 test('architectural member counts and authoritative export match the layout',async()=>{
  const r=await rhino();
@@ -31,4 +32,21 @@ test('building research records provider evidence and rejects absent sources whe
  assert.equal(buildingSources(data)[0].title,'Plan');checkResearch(data,true);assert.throws(()=>checkResearch({output:[]},true));
  const annotation={type:'message',content:[{annotations:[{type:'url_citation',url:'https://example.org/plan'}]}]};
  assert.throws(()=>checkResearch({output:[annotation]},true));
+});
+test('image-fitted glue gun has only its measured parts, including a circular foot and a sub-millimetre collar',()=>{
+ const part={shape:'turned',z:0,stations:[[0,.24,.24,0,2],[1,.21,.21,0,2]],material:'plaster',color:'#dddddd',opacity:1,roughness:.4,ior:1.5};
+ const p={type:'observedProduct',status:'plan',summary:'fixture',referenceLength:.17,parts:[
+  {...part,name:'housing',start:[0,.72],end:[1,.72]}, {...part,name:'foot',start:[.39,0],end:[.39,.05]},
+  {...part,name:'rear face',start:[-.001,.72],end:[0,.72]}]};
+ const plan=validatePlan(p,{current:[],target:'all'});
+ assert.deepEqual(plan.objects.map(x=>x.name),['housing','foot','rear face']);
+ assert.equal(output(applyPlan(plan)).objects.length,3);
+ assert.ok(Math.abs(plan.objects[0].rotation[2]+90)<.00001);
+ assert.ok(Math.abs(plan.objects[1].rotation[2])<.00001);
+ assert.ok(plan.objects[2].size[1]<.001);
+});
+test('indexed silhouette hints keep grip offsets and match sampled video frames after image selection',()=>{
+ const mask=left=>({ok:true,top:0,bottom:16,min:0,max:100,left:Array(17).fill(left),right:Array(17).fill(left+20)});
+ const a={kind:'video',times:[1,5],frames:['a','c'],outlines:[mask(5),mask(30),mask(65)]};
+ assert.deepEqual(referenceOutlines([a],['c'])[0].rows[7],[8,65,85]);
 });

@@ -1,5 +1,5 @@
 // Run after a hosted build. Separate browser profiles share only a fixture transport.
-const {chromium,expect}=require('@playwright/test');
+const {chromium,webkit,devices,expect}=require('@playwright/test');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const assert=require('node:assert/strict');
@@ -7,8 +7,8 @@ const records=new Map(),store=new Map();
 const site='https://workspace.example/ideastage/';
 const tokenFor=id=>['fixture',Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'fixture'].join('.');
 const main='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002';
-async function device(browser,id,legacy=false){
- const context=await browser.newContext({serviceWorkers:'block'});
+async function device(browser,id,legacy=false,tablet=false){
+ const context=await browser.newContext({...tablet?devices['iPad Pro 11']: {},serviceWorkers:'block'});
  const token=tokenFor(id);
  await context.addInitScript(({id,token})=>{
   localStorage.setItem('ideastage-auth',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:{id,email:'fixture@example.invalid',app_metadata:{provider:'google'},user_metadata:{}}}));
@@ -25,6 +25,7 @@ async function device(browser,id,legacy=false){
   let data={};const b=req.method()==='POST'?req.postDataJSON():{};
   if(action==='status')data={mode:'company',connected:true,model:'gpt-6.2-astra',models:[{id:'gpt-6.2-astra',name:'Astra'}]};
   else if(action==='list')data=[...records.values()].filter(row=>row.owner===id&&row.item>b.after).sort((a,b)=>a.item<b.item?-1:1).slice(0,200);
+  else if(action==='read'&&b.item==='version:000-unavailable')return route.fulfill({status:409,json:{},headers:{'access-control-allow-origin':'*'}});
   else if(action==='read')data={bytes:store.get([id,b.item,b.stamp,b.part].join('|'))};
   else if(action==='write'){
    const key=id+'|'+b.item;store.set([key,b.stamp,b.part].join('|'),b.bytes);
@@ -51,10 +52,11 @@ async function device(browser,id,legacy=false){
    };open.onerror=()=>reject(open.error);
   }),id);
  }
- await page.goto(site);await expect(page.getByLabel('AI 요청')).toBeVisible();return page;
+ await page.goto(site);await expect(page.getByLabel('AI 요청')).toBeVisible();if(tablet)await page.getByRole('button',{name:'설치 안내 닫기'}).click();return page;
 }
 async function run(){
  const browser=await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const tablet=process.env.IDEASTAGE_TEST_WEBKIT?await webkit.launch():browser;
  try{
   const pc=await device(browser,main,true);
   await expect(pc.getByLabel('AI 요청')).toHaveValue('기존 PC 초안');
@@ -65,12 +67,16 @@ async function run(){
   pc.once('dialog',d=>d.accept('스터디 폴더'));await pc.getByRole('button',{name:'새 프로젝트'}).click();
   await expect.poll(()=>[...records.values()].filter(row=>row.item.startsWith('version:')).length).toBe(1);
   await expect.poll(()=>[...records.values()].some(row=>row.item.startsWith('setting:project/'))).toBeTruthy();
-  const pad=await device(browser,main);await pad.getByRole('button',{name:'메뉴',exact:true}).click();
+  records.set('unavailable',{owner:main,item:'version:000-unavailable',stamp:'0000000000000-version',parts:1});
+  const pad=await device(tablet,main,false,tablet!==browser);await pad.getByRole('button',{name:'메뉴',exact:true}).click();
   await expect(pad.getByRole('button',{name:'스터디 폴더',exact:true})).toBeVisible();
   await pad.getByRole('button',{name:'모델 동기화 테스트',exact:true}).click();await expect(pad.locator('.viewer canvas')).toBeVisible();
   await pad.getByRole('button',{name:'카메라',exact:true}).click();
-  await pad.getByRole('button',{name:'참고 이미지 겹쳐 보기'}).click();
-  await expect(pad.getByAltText('비교용 참고 이미지')).toBeVisible();
+  await expect(pad.getByRole('button',{name:'참고 이미지 겹쳐 보기'})).toHaveCount(0);
+  assert.ok(await pad.evaluate(owner=>new Promise(resolve=>{
+   const req=indexedDB.open('ideation-designs-v1:'+owner);req.onsuccess=()=>{const db=req.result,rows=db.transaction('versions').objectStore('versions').getAll();
+    rows.onsuccess=()=>{resolve(rows.result.some(v=>v.assets?.some(a=>a.name==='도면.png'&&a.frames.length)));db.close();};};
+  }),main));
   await pad.getByRole('button',{name:'카메라',exact:true}).click();
   await pad.getByRole('button',{name:'메뉴',exact:true}).click();
   pad.once('dialog',d=>d.accept('수정된 폴더'));await pad.getByLabel('스터디 폴더 이름 변경').click();
@@ -79,6 +85,6 @@ async function run(){
   await expect(separate.getByRole('button',{name:'수정된 폴더',exact:true})).toHaveCount(0);
   assert.equal([...records.values()].filter(r=>r.owner===other&&r.item.startsWith('version:')).length,0);
   console.log('Verified cross-profile model restore, bidirectional project edits and a separate account using fixture transport.');
- }finally{await browser.close();}
+ }finally{if(tablet!==browser)await tablet.close();await browser.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

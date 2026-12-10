@@ -9,17 +9,24 @@ import SceneKit
 struct CaptureScreen: View {
     @StateObject private var scanner = Scanner()
     @State private var sharing = false
+    @State private var cleaned = true
     var body: some View {
         ZStack(alignment: .bottom) {
             ScannerView(scanner: scanner).ignoresSafeArea()
             VStack(spacing: 12) {
                 Text(scanner.message).font(.callout).multilineTextAlignment(.center)
                 HStack {
-                    Button("새 촬영") { scanner.start() }.disabled(!scanner.supported)
+                    Button("새 촬영") { scanner.start() }.disabled(!scanner.supported || scanner.exporting)
                     Button("촬영 완료") { scanner.finish() }.disabled(!scanner.running)
-                    Button("GLB 저장") { scanner.export(); sharing = scanner.file != nil }.disabled(scanner.running || scanner.triangleCount == 0)
+                    Button("GLB 저장") { scanner.export(cleaned: cleaned) { sharing = true } }
+                        .disabled(scanner.running || scanner.exporting || scanner.triangleCount == 0)
                 }.buttonStyle(.borderedProminent)
-                Text("모형 주변을 천천히 이동하세요. 주변 테이블도 함께 수집될 수 있습니다.").font(.caption)
+                Toggle("표면 정리", isOn: $cleaned)
+                if cleaned && scanner.hasCenter {
+                    Stepper("선택 반경 \(scanner.radiusCM) cm", value: $scanner.radiusCM, in: 5...150, step: 5)
+                    Button("전체 영역 사용") { scanner.clearCenter() }
+                }
+                Text("표면 정리 시 화면의 물체를 탭해 저장 영역을 선택할 수 있습니다.").font(.caption)
             }.padding().background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 16)).padding()
         }
         .sheet(isPresented: $sharing) { if let file = scanner.file { ShareFile(file: file) } }
@@ -50,10 +57,24 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
     @Published var running = false
     @Published var triangleCount = 0
     @Published var file: URL?
+    @Published var exporting = false
+    @Published var hasCenter = false
+    @Published var radiusCM = 20
+    private var center: SIMD3<Float>?
+    private let marker = SCNNode(geometry: SCNSphere(radius: 0.004))
+    func clearCenter() { center = nil; hasCenter = false; marker.removeFromParentNode() }
+    @objc private func selectCenter(_ tap: UITapGestureRecognizer) {
+        guard !exporting, let hit = view.hitTest(tap.location(in: view), options: [.categoryBitMask: 2]).first else { return }
+        let point = hit.worldCoordinates
+        center = SIMD3(point.x,point.y,point.z); hasCenter = true
+        marker.position = point; view.scene.rootNode.addChildNode(marker)
+    }
     private var meshes: [UUID: ScanMesh] = [:]
     private var nodes: [UUID: SCNNode] = [:]
     override init() {
         super.init()
+        view.addGestureRecognizer(UITapGestureRecognizer(target:self, action:#selector(selectCenter(_:))))
+        marker.geometry?.firstMaterial?.diffuse.contents = UIColor.systemOrange
         view.session.delegate = self
         view.session.delegateQueue = .main
         view.automaticallyUpdatesLighting = true
@@ -62,13 +83,13 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
     func start() {
         guard supported else { return }
         meshes.removeAll(); nodes.values.forEach { $0.removeFromParentNode() }; nodes.removeAll()
-        triangleCount = 0; file = nil
+        clearCenter(); triangleCount = 0; file = nil
         let config = ARWorldTrackingConfiguration()
         config.sceneReconstruction = .mesh
         view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
         running = true; message = "촬영 중 · 작은 세부와 보이지 않는 면은 누락될 수 있습니다."
     }
-    func finish() { view.session.pause(); running = false; if triangleCount > 0 { message = "촬영 완료 · \(triangleCount)개 삼각형. GLB를 Files에 저장한 뒤 PWA에서 가져오세요." } }
+    func finish() { view.session.pause(); running = false; if triangleCount > 0 { message = "촬영 완료 · \(triangleCount)개 삼각형. 저장할 영역을 선택할 수 있습니다." } }
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) { update(anchors) }
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) { update(anchors) }
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
@@ -104,17 +125,27 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
             let preview = SCNGeometry(sources: [source], elements: [element])
             let material = SCNMaterial(); material.diffuse.contents = UIColor(white: 0.82, alpha: 0.85); material.isDoubleSided = true
             preview.materials = [material]
-            let node = nodes[anchor.identifier] ?? SCNNode(); node.geometry = preview
+            let node = nodes[anchor.identifier] ?? SCNNode(); node.geometry = preview; node.categoryBitMask = 2
             if nodes[anchor.identifier] == nil { view.scene.rootNode.addChildNode(node); nodes[anchor.identifier] = node }
             triangleCount = meshes.values.reduce(0) { $0 + $1.indices.count / 3 }
         }
     }
-    func export() {
-        do {
-            let data = try GLBWriter.encode(meshes: Array(meshes.values))
-            let name = "Ideation-Scan-\(UUID().uuidString).glb"
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-            try data.write(to: url, options: .atomic); file = url
-        } catch { file = nil; message = "GLB 파일 저장에 실패했습니다. 촬영 데이터를 유지합니다." }
+    func export(cleaned: Bool, onReady: @escaping () -> Void) {
+        guard !running, !exporting else { return }
+        let snapshot = Array(meshes.values)
+        let region = center.map { ScanCleanup.Region(center:$0, radius:Float(radiusCM)/100) }
+        exporting = true
+        DispatchQueue.global(qos:.userInitiated).async {
+            do {
+                let output = cleaned ? [try ScanCleanup.process(snapshot, region:region)] : snapshot
+                let data = try GLBWriter.encode(meshes:output)
+                let name = "Ideation-" + (cleaned ? "Surface-" : "Scan-") + UUID().uuidString + ".glb"
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+                try data.write(to:url,options:.atomic)
+                DispatchQueue.main.async { self.file = url; self.exporting = false; onReady() }
+            } catch {
+                DispatchQueue.main.async { self.exporting = false; self.file = nil; self.message = "선택 영역과 촬영 데이터를 확인해 주세요." }
+            }
+        }
     }
 }

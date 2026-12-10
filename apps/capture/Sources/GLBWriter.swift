@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 enum GLBWriter {
     enum Failure: Error { case invalidMesh }
@@ -20,14 +21,28 @@ enum GLBWriter {
         for p in positions { binary.u32(p.bitPattern) }
         let indexOffset = binary.count
         for i in indices { binary.u32(i) }
+        let normalOffset = binary.count
+        var normals = [SIMD3<Float>](repeating:.zero, count:positions.count/3)
+        func point(_ i: Int) -> SIMD3<Float> {
+            SIMD3(positions[i*3],positions[i*3+1],positions[i*3+2])
+        }
+        for k in stride(from:0,to:indices.count,by:3) {
+            let a = Int(indices[k]), b = Int(indices[k+1]), c = Int(indices[k+2])
+            let normal = simd_cross(point(b)-point(a),point(c)-point(a))
+            normals[a] += normal; normals[b] += normal; normals[c] += normal
+        }
+        for normal in normals {
+            let unit = simd_length_squared(normal) > 1e-20 ? simd_normalize(normal) : SIMD3<Float>(0,1,0)
+            for value in [unit.x,unit.y,unit.z] { binary.u32(value.bitPattern) }
+        }
         let document: [String: Any] = [
             "asset": ["version":"2.0", "generator":"IDEATION LiDAR Capture"], "scene":0,
             "scenes":[["nodes":[0]]], "nodes":[["mesh":0,"name":"LiDAR scan","extras":["object_id":UUID().uuidString]]],
-            "meshes":[["primitives":[["attributes":["POSITION":0],"indices":1,"mode":4,"material":0]]]],
+            "meshes":[["primitives":[["attributes":["POSITION":0,"NORMAL":2],"indices":1,"mode":4,"material":0]]]],
             "materials":[["doubleSided":true,"pbrMetallicRoughness":["baseColorFactor":[0.8,0.8,0.8,1],"metallicFactor":0,"roughnessFactor":1]]],
             "buffers":[["byteLength":binary.count]],
-            "bufferViews":[["buffer":0,"byteOffset":0,"byteLength":indexOffset],["buffer":0,"byteOffset":indexOffset,"byteLength":binary.count-indexOffset]],
-            "accessors":[["bufferView":0,"componentType":5126,"count":positions.count/3,"type":"VEC3","min":minimum,"max":maximum],["bufferView":1,"componentType":5125,"count":indices.count,"type":"SCALAR"]]
+            "bufferViews":[["buffer":0,"byteOffset":0,"byteLength":indexOffset],["buffer":0,"byteOffset":indexOffset,"byteLength":normalOffset-indexOffset],["buffer":0,"byteOffset":normalOffset,"byteLength":binary.count-normalOffset]],
+            "accessors":[["bufferView":0,"componentType":5126,"count":positions.count/3,"type":"VEC3","min":minimum,"max":maximum],["bufferView":1,"componentType":5125,"count":indices.count,"type":"SCALAR"],["bufferView":2,"componentType":5126,"count":positions.count/3,"type":"VEC3"]]
         ]
         var json = try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
         while json.count % 4 != 0 { json.append(32) }

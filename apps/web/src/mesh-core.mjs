@@ -40,7 +40,7 @@ export function panelOutline(o){
 }
 
 export function validateRecipe(o) {
-  if(!o||typeof o.id!=='string'||!/^[-\w]{1,80}$/.test(o.id)||typeof o.name!=='string'||o.name.length>120||!vector(o.position)||!vector(o.rotation,-360,360)||!vector(o.size,.001,200))fail('유효하지 않은 3D 객체입니다.');
+  if(!o||typeof o.id!=='string'||!/^[-\w]{1,80}$/.test(o.id)||typeof o.name!=='string'||o.name.length>120||!vector(o.position)||!vector(o.rotation,-360,360)||!vector(o.size,['lathe','productShell'].includes(o.kind) ? .00001 : .001,200))fail('유효하지 않은 3D 객체입니다.');
   if(!['box','cylinder','cone','sphere','extrude','lathe','loft','panelLine','facade','stairFlight','structureGrid','massStack','productShell'].includes(o.kind))fail('지원하지 않는 3D 형상입니다.');
   if(boxedKind(o.kind))assemblyParts(o);
   if(o.kind==='productShell')productSections(o);

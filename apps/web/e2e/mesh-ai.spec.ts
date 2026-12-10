@@ -35,17 +35,7 @@ test('video reference persists after reload and follows its model revision',asyn
  expect(saved.find(v=>v.parent)?.assets).toHaveLength(0);
  expect(saved.find(v=>!v.parent)?.assets[0].blob).toBeUndefined();
  await page.getByRole('button',{name:'카메라',exact:true}).click();
- await page.getByRole('button',{name:'참고 이미지 겹쳐 보기'}).click();
- const overlay=page.getByAltText('비교용 참고 이미지');
- await expect(overlay).toBeVisible();
- await expect(page.getByRole('dialog',{name:'카메라'})).not.toContainText(/\d+\s*\/\s*\d+/);
- if(inputs[0].images.length>1){
-  const first=await overlay.getAttribute('src');
-  await page.getByRole('button',{name:'다음 장면'}).click();
-  await expect(overlay).not.toHaveAttribute('src',first!);
-  await page.getByRole('button',{name:'이전 장면'}).click();
-  await expect(overlay).toHaveAttribute('src',first!);
- }
+ await expect(page.getByRole('button',{name:'참고 이미지 겹쳐 보기'})).toHaveCount(0);
 });
 
 test('stopping generation keeps the draft and never publishes a late result',async({page})=>{
