@@ -30,7 +30,7 @@ test('CAD views, material spectrum and shared wire setting',async({page,context}
  await page.getByRole('button',{name:'카메라',exact:true}).click();
  await page.getByLabel('와이어프레임').check();
  await page.getByRole('button',{name:'Top 면',exact:true}).click();
- await page.getByRole('button',{name:'태양',exact:true}).click();await expect(page.getByLabel('와이어프레임')).toHaveCount(0);await page.getByRole('slider',{name:'그림자 부드러움'}).press('End');
+ await page.getByRole('button',{name:'태양',exact:true}).click();await expect(page.getByLabel('와이어프레임')).toHaveCount(0);await page.getByRole('slider',{name:'그림자 선명도'}).press('End');
  await page.getByRole('button',{name:'재질',exact:true}).click();await page.getByLabel('건축 재질').selectOption('brick');
  await page.getByRole('slider',{name:'색상 각도'}).press('Home');await page.getByRole('slider',{name:'채도',exact:true}).press('End');await page.getByRole('slider',{name:'밝기',exact:true}).press('End');
  await expect(page.locator('.color-current')).toContainText('#FF0000');
@@ -61,4 +61,11 @@ test('recovers once from output limit with original input',async({page,context})
  await page.route('**/api/model-plan',route=>route.fulfill({status:502,json:{code:'output_limit',error:'output limit'}}),{times:1});
  await ready(page);await page.getByLabel('AI 요청').fill('복구 시험');await page.getByLabel('AI 요청').press('Enter');
  await accept(page);expect(calls).toHaveLength(1);expect(calls[0].effort).toBe('low');expect(calls[0].prompt).toBe('복구 시험');
+});
+
+test('model undo and redo restore the first generated mesh',async({page,context})=>{
+ await authenticatedFixture(context);await fixtureAPI(page);await ready(page);
+ await page.getByLabel('AI 요청').fill('되돌리기 검증');await page.getByLabel('AI 요청').press('Enter');await accept(page);
+ await page.getByRole('button',{name:'모델 실행 취소'}).click();await expect(page.locator('.viewer canvas')).toHaveCount(0);
+ await page.getByRole('button',{name:'모델 다시 실행'}).click();await expect(page.locator('.viewer canvas')).toBeVisible();
 });
