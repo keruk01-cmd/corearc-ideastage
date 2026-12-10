@@ -4,7 +4,7 @@ export async function jobRequest(action:string,ticket:string,signal?:AbortSignal
 }
 export async function cancelJob(ticket:string){
  for(let attempt=0;attempt<3;attempt++){
-  try{const r=await jobRequest('cancel',ticket);if(r.ok||r.status===408)return true;}catch{}
+  try{const r=await jobRequest('cancel',ticket);if(r.ok)return true;}catch{}
  }
  return false;
 }
@@ -17,7 +17,7 @@ export async function pollJob(ticket:string,signal:AbortSignal){
    signal.addEventListener('abort',abort,{once:true});
   });
   let r:Response;try{r=await jobRequest('poll',ticket,signal);}catch{signal.throwIfAborted();continue;}
-  if(r.status===202||r.status===503)continue;
+  if(r.status===202||r.status===408||r.status===429||r.status>=500)continue;
   return r;
  }
 }

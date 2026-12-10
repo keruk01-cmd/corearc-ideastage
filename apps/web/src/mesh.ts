@@ -3,7 +3,18 @@ import {Mesh,Vector3} from 'three';
 import {LIMITS,validateMeshes,output} from './mesh-core.mjs';
 export type MeshData={id:string;name:string;positions:number[];indices:number[];recipe?:any};
 export type MeshOutput={agreement?:number;meshes:MeshData[];glb:Uint8Array;objects:{id:string;name:string;bounds:number[][]}[]};
-export function meshJob(job:unknown):Promise<MeshOutput>{return new Promise((resolve,reject)=>{const worker=new Worker(new URL('./mesh.worker.ts',import.meta.url),{type:'module'});const timer=setTimeout(()=>{worker.terminate();reject(Error('3D 생성 시간이 초과되었습니다.'));},45000);worker.onmessage=e=>{clearTimeout(timer);worker.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data);};worker.onerror=()=>{clearTimeout(timer);worker.terminate();reject(Error('3D 생성 엔진을 실행하지 못했습니다.'));};worker.postMessage(job);});}
+export function meshJob(job:unknown,signal?:AbortSignal):Promise<MeshOutput>{
+ return new Promise((resolve,reject)=>{
+  signal?.throwIfAborted();
+  const worker=new Worker(new URL('./mesh.worker.ts',import.meta.url),{type:'module'});
+  const close=()=>{signal?.removeEventListener('abort',abort);worker.terminate();};
+  const abort=()=>{close();reject(signal?.reason);};
+  signal?.addEventListener('abort',abort,{once:true});
+  worker.onmessage=e=>{close();e.data.error?reject(Error(e.data.error)):resolve(e.data);};
+  worker.onerror=()=>{close();reject(Error('3D 생성 엔진을 실행하지 못했습니다.'));};
+  try{worker.postMessage(job);}catch(error){close();reject(error);}
+ });
+}
 export function recipeFromSpec(spec:{width:number;depth:number;height:number;count:number;angle:number}){
  const {width,depth,height,count,angle}=spec;if(![width,depth,height].every(v=>Number.isFinite(v)&&v>=100&&v<=100000)||!Number.isInteger(count)||count<1||count>12||!Number.isFinite(angle)||Math.abs(angle)>180||height*count>200000)throw Error('치수는 100–100,000 mm, 매스 수는 1–12개로 입력해 주세요.');
  return Array.from({length:count},(_,i)=>({id:crypto.randomUUID(),name:`매스 ${i+1}`,kind:'box',size:[width/1000,height/1000,depth/1000],position:[width/2000,(i+.5)*height/1000,-depth/2000],rotation:[0,i*angle,0],profile:[],sections:[]}));
