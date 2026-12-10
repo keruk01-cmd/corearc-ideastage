@@ -64,3 +64,5 @@
 .chat-dock{bottom:max(10px,env(safe-area-inset-bottom),calc(var(--keyboard-inset,0px) + 8px))}.draft-entry{width:100%;text-align:left;padding:6px}.full-viewport canvas,.live-markup,.input-sketch,.cube-stage{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
 .dock-attachments .sketch-thumbnail img{width:96px;height:60px;object-fit:contain;display:block}.sketch-thumbnail button:first-child{height:auto}.cube-face{-webkit-backface-visibility:hidden}
+
+.recent-chats .project-row h2{margin:2px 0;color:inherit;font-size:14px;opacity:1}.project-row h2 button[aria-expanded]:before{content:none}.recent-chats .project-child{margin-left:21px;border-left:1px solid #b9b9b9;padding-left:7px}.recent-chats .project-child>button:first-child{font-size:13px;gap:7px}.recent-chats .project-row [aria-pressed=true]{background:#e1e1e1}.recent-chats h2 button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}

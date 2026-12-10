@@ -29,7 +29,7 @@ test('project rename, chat drag and image file drop survive reload',async({conte
  const menu=page.getByRole('button',{name:'메뉴',exact:true});
  await menu.click();
  page.once('dialog',d=>d.accept('스터디'));
- await page.getByRole('button',{name:'＋ 프로젝트'}).click();
+ await page.getByRole('button',{name:'새 프로젝트'}).click();
  page.once('dialog',d=>d.accept('건축'));
  await page.getByLabel('스터디 이름 변경').click();
  page.once('dialog',d=>d.accept('빌라'));
@@ -50,9 +50,9 @@ test('project rename, chat drag and image file drop survive reload',async({conte
 test('swipe reveals delete and removing a project keeps its chats accessible',async({context,page})=>{
  await authenticatedFixture(context);await page.goto('/');await createFixture(page);
  const menu=page.getByRole('button',{name:'메뉴',exact:true});await menu.click();
- page.once('dialog',d=>d.accept('개인 스터디'));await page.getByRole('button',{name:'＋ 프로젝트'}).click();
+ page.once('dialog',d=>d.accept('개인 스터디'));await page.getByRole('button',{name:'새 프로젝트'}).click();
  const title=page.getByRole('heading',{name:'개인 스터디'}),chat=page.getByRole('button',{name:'테스트 매스 생성',exact:true});
- await chat.locator('..').dragTo(title);
+ await chat.locator('..').dragTo(title);await expect(page.locator('.project-child')).toHaveCount(1);const pin=page.getByRole('button',{name:'개인 스터디 상단 고정',exact:true});await pin.click();await expect(page.getByRole('button',{name:'개인 스터디 상단 고정 해제'})).toHaveAttribute('aria-pressed','true');
  async function swipe(row:ReturnType<typeof page.locator>){
   await row.dispatchEvent('pointerdown',{pointerType:'touch',clientX:180,clientY:80});
   await row.dispatchEvent('pointerup',{pointerType:'touch',clientX:80,clientY:81});

@@ -1,5 +1,5 @@
 {
-  "id": "/", "name": "ideastage", "short_name": "ideastage",
+  "id": "/", "name": "idea stage", "short_name": "idea stage",
   "description": "건축의 첫 생각을 입체로", "lang": "ko",
   "start_url": "/?source=homescreen", "scope": "/", "display": "standalone",
   "background_color": "#f5f6f3", "theme_color": "#111111",
