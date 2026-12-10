@@ -50,3 +50,17 @@ test('hosted reservation denial never calls the provider',async()=>{
  const result=await handleAPI(request(),{OPENAI_API_KEY:'fixture'},{ledger:{reserve:async()=>-3},fetchImpl:()=>assert.fail()});
  assert.equal(result.status,403);
 });
+test('timeout, output cap and invalid geometry have distinct diagnostic codes',async()=>{
+ const database=db();
+ try {
+  for(const [code,fetchImpl] of [
+   ['timeout',async()=>{throw new DOMException('deadline','TimeoutError');}],
+   ['output_limit',async()=>Response.json({status:'incomplete',incomplete_details:{reason:'max_output_tokens'}})],
+   ['invalid_plan',async()=>Response.json({status:'completed',output:[{content:[{type:'output_text',text:'{}'}]}]})]
+  ]){
+   const response=await handleAPI(request(),{OPENAI_API_KEY:'fixture',DB:database},{fetchImpl});
+   assert.equal(response.status,code==='timeout'?504:502);
+   assert.equal((await response.json()).code,code);
+  }
+ }finally{database.close();}
+});

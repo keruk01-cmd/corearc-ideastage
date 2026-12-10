@@ -272,3 +272,7 @@ Verified 51 unit tests and ten Chromium workflows across the client, mesh and vi
 Published build 20261210074345232-7cc189 with a six-face view cube, orthographic edge and corner snaps, split camera controls, spectrum picker and procedural 128px material maps shared across objects. Color reference requests now include nine measured dominant regional colors per image. Chat deletion removes the item from the local list while retaining saved model versions. Removing a project ungroups its chats.
 
 Verified 51 unit tests and seven Chromium workflows including project drops, simulated touch swipe, material controls and the camera coordinates after a cube edge click. Physical iPad gestures, real-world color accuracy and Rhino texture-map transfer were not tested. Material maps are viewer-only.
+
+## 2026-12-10 request diagnostics and generation estimates
+
+Hosted build 20261210075034468-62cd27 distinguishes provider timeout, output exhaustion, incomplete response, refusal, rate limiting, permission and invalid plan failures. API wait budget increased from 120 to 140 seconds, browser deadline from 130 to 155 seconds. Historical generic failures cannot be attributed from their UI message alone. The initial UI displays heuristic ranges, transitioning after three local successful timings for the same model, reasoning effort and reference-count bucket. No prompts or images are retained for estimates. Changed fold and settings icons. Validated 52 unit tests and four Chromium workflows. The previously reported individual request was not reproduced.

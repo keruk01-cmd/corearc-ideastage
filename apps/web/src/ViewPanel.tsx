@@ -1,7 +1,7 @@
 import ViewCube from './ViewCube';
 import ColorSpectrum from './ColorSpectrum';
 ﻿import {useState} from 'react';
-import {SlidersHorizontal,X} from 'lucide-react';
+import {Camera,Sun,PaintBucket} from 'lucide-react';
 import {finishes,type Finish} from './finishes';
 import type {ViewMode} from './types';
 
@@ -11,7 +11,7 @@ function Angle({label,value,min,max,change,disabled}:{label:string;value:number;
 }
 export default function ViewPanel(p:Props){
  const [open,setOpen]=useState<"카메라"|"태양"|"재질"|null>(null);const [factor,setFactor]=useState("1");
- return <aside className="view-panel glass">{(["카메라","태양","재질"] as const).map(k=><button key={k} className="view-trigger" aria-label={k} aria-expanded={open===k} onClick={()=>setOpen(open===k?null:k)}>{open===k?<X size={15}/>:<SlidersHorizontal size={15}/>}<span>{k}</span></button>)}
+ return <aside className="view-panel glass">{(["카메라","태양","재질"] as const).map(k=><button key={k} className="view-trigger" aria-label={k} aria-expanded={open===k} onClick={()=>setOpen(open===k?null:k)}>{k==="카메라"?<Camera size={15}/>:k==="태양"?<Sun size={15}/>:<PaintBucket size={15}/>}<span>{k}</span></button>)}
  {open&&<div className="view-options" role="dialog" aria-label={open}>{open==="카메라"&&<fieldset disabled={p.locked}><legend>카메라</legend><ViewCube orient={p.orient}/><div className="cad-faces">{[["화면 맞춤",p.fit],["면 정렬",p.align],["길이 측정",p.measure]].map(([name,action])=><button key={String(name)} disabled={!p.ready} onClick={()=>{(action as ()=>void)();setOpen(null);}}>{String(name)}</button>)}</div><div className="view-segments">{([['iso','ISO'],['perspective','투시'],['two-point','2점투시']] as const).map(([id,label])=><button key={id} aria-pressed={p.mode===id} onClick={()=>p.setMode(id)}>{label}</button>)}</div>
  <Angle label="시야각" value={p.fov} min={20} max={95} change={p.setFov} disabled={p.mode!=='perspective'&&p.mode!=='two-point'}/><label><input type="checkbox" checked={p.edges} onChange={e=>p.setEdges(e.target.checked)}/>외곽선</label><label><input type="checkbox" checked={p.wire} onChange={e=>p.setWire(e.target.checked)}/>와이어프레임</label><label>모델 배율<input type="number" step=".1" min=".01" max="100" value={factor} onChange={e=>setFactor(e.target.value)}/></label><button disabled={!p.scale||+factor===1||+factor<.01||+factor>100} onClick={()=>{p.scale?.(+factor);setFactor("1");}}>크기 변경</button></fieldset>}
  {open==="태양"&&<fieldset><legend>조명과 선</legend><label><input type="checkbox" checked={p.wire} onChange={e=>p.setWire(e.target.checked)}/>와이어프레임</label><label><input type="checkbox" checked={p.sun} onChange={e=>p.setSun(e.target.checked)}/>태양</label>
