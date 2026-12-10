@@ -25,6 +25,25 @@ Deno.serve(async request=>{
    const data=await r.text();return data?JSON.parse(data):null;
   };
   const path=new URL(request.url).pathname.split('/ideastage/').pop();
+  if(request.method==='POST'&&path.startsWith('api/workspace/')){
+   const b=await request.json(), action=path.slice('api/workspace/'.length);
+   if(action==='list'){
+    if(typeof b.after!=='string'||b.after.length>220)return reply({},400);
+    const filter=new URLSearchParams({owner_id:'eq.'+user.id,select:'item,stamp,parts',order:'item.asc',limit:'200'});
+    if(b.after)filter.set('item','gt.'+b.after);
+    return reply(await db('ideastage_workspace_items?'+filter));
+   }
+   if(!/^(version|note|setting):[\w:/.-]{0,210}$/.test(b.item)||!/^\d{13}-[a-zA-Z0-9-]{1,40}$/.test(b.stamp)||!Number.isInteger(b.part)||b.part<0||b.part>=512)return reply({},400);
+   const args={p_owner:user.id,p_item:b.item,p_stamp:b.stamp,p_part:b.part};
+   if(action==='read'){
+    const bytes=await db('rpc/ideastage_workspace_part','POST',args);
+    return bytes===null?reply({},409):reply({bytes});
+   }
+   if(action==='write'&&Number.isInteger(b.parts)&&b.parts>b.part&&b.parts<=512&&typeof b.bytes==='string'&&b.bytes.length<=524288){
+    return reply({complete:await db('rpc/ideastage_workspace_put','POST',{...args,p_parts:b.parts,p_data:b.bytes})});
+   }
+   return reply({},400);
+  }
   const model=request.headers.get('x-ideastage-model')||models[0];
   if(!models.includes(model))return reply({error:'지원하지 않는 모델입니다.'},400);
   if(request.method==='POST'&&path==='api/timing'){

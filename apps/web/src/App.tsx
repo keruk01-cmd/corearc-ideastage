@@ -1,3 +1,5 @@
+import {startWorkspaceSync} from './workspace-sync';
+import {loadFinishes,storeFinishes} from './workspace-layout';
 import {cancelJob,pollJob,jobRequest} from './model-job';
 import {playCompletion} from './completion';
 import {timeRange,recordTime} from './time-estimate';
@@ -15,7 +17,7 @@ import ModelExport from './ModelExport';
 import VersionHistory,{chronologicalVersions} from './VersionHistory';
 import Markup from './Markup';
 import Install,{isIPad,isStandalone} from './Install';
-import {listChatDrafts,readNote,writeNote,listVersions,publishVersion,referenceFrames,versionSummary} from './storage';
+import {initialHostedChat,listChatDrafts,readNote,writeNote,listVersions,publishVersion,referenceFrames,versionSummary} from './storage';
 import {useUpdates} from './useUpdates';
 import {versionSample} from './design';
 import {meshJob,importGLB} from './mesh';
@@ -40,13 +42,28 @@ export default function App(){
  const [fov,setFov]=useState(38),[azimuth,setAzimuth]=useState(304),[elevation,setElevation]=useState(48),[edges,setEdges]=useState(false);
  const [appearance,setAppearance]=useState<Record<string,Finishes>>(()=>{try{return JSON.parse(localStorage.getItem(workspaceKey('ideation-finishes'))||'{}');}catch{return {};}});
  const materials=appearance[selected]||versions.find(v=>v.id===selected)?.finishes||{};
- const saveFinishes=(id:string,value:Finishes)=>{const next={...appearance,[id]:value};setAppearance(next);try{localStorage.setItem(workspaceKey('ideation-finishes'),JSON.stringify(next));}catch{setError('재질 설정을 기기에 저장하지 못했습니다.');}};
+ const saveFinishes=(id:string,value:Finishes)=>{const next={...appearance,[id]:value};setAppearance(next);try{storeFinishes(next);}catch{setError('재질 설정을 기기에 저장하지 못했습니다.');}};
  const [target,setTarget]=useState('all'),[objects,setObjects]=useState<ModelObject[]>([]);
  const [newSample,setNewSample]=useState<Sample|null>(null),[folded,setFolded]=useState(false);
  const viewer=useRef<ViewerHandle>(null),viewport=useRef<HTMLDivElement>(null);const currentVersion=versions.find(v=>v.id===selected);const sourceSample=currentVersion?newSample:samples.find(s=>s.id===selected);const displayed=sourceSample;
  const [inputDirty,setInputDirty]=useState(false);
  const [drafts,setDrafts]=useState<Awaited<ReturnType<typeof listChatDrafts>>>([]);
  useEffect(()=>{if(!menu)return;let stale=false;listChatDrafts().then(rows=>{if(!stale)setDrafts(rows);}).catch(()=>setError('대화 초안을 읽지 못했습니다.'));return()=>{stale=true;};},[menu,inputDirty]);
+ const [workspaceReady,setWorkspaceReady]=useState(!hosted);
+ const [syncStatus,setSyncStatus]=useState('계정 동기화 대기 중');
+ useEffect(()=>{
+  if(!hosted||!workspaceReady)return;
+  let mounted=true;
+  const stop=startWorkspaceSync({status:setSyncStatus,version:v=>setVersions(old=>old.some(x=>x.id===v.id)?old:[...old,v]),
+   notes:()=>{void listChatDrafts().then(rows=>{if(mounted)setDrafts(rows);});},
+   settings:()=>{setAppearance(loadFinishes());window.dispatchEvent(new Event('ideastage-layout'));}});
+  return()=>{mounted=false;stop();};
+ },[workspaceReady]);
+ useEffect(()=>{
+  if(!hosted)return;
+  const receive=(event:Event)=>{if((event as CustomEvent).detail===selected&&!dirty&&!marking)void readNote(selected).then(n=>{if(n)setNote(n);});};
+  window.addEventListener('ideastage-remote-note',receive);return()=>window.removeEventListener('ideastage-remote-note',receive);
+ },[selected,dirty,marking]);
  const groups=chatGroups(versions);
  const chatKey=groups.find(g=>g.ids.has(selected))?.chatId||selected||'create';
  const jobs=useRef(new Map<string,{controller:AbortController;label:string;estimate:string;start:number;committing:boolean}>());
@@ -63,7 +80,13 @@ export default function App(){
  const workLabel=job?.label||'',estimated=job?.estimate||'',elapsed=job?Math.floor((Date.now()-job.start)/1000):0;
  useEffect(()=>{if(!anyBusy)return;const timer=setInterval(redrawJobs,1000);return()=>clearInterval(timer);},[anyBusy]);
  const update=useUpdates(dirty||marking||inputDirty,anyBusy||saving||mediaBusy);
- useEffect(()=>{fetch(import.meta.env.BASE_URL+'samples.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(setSamples).catch(()=>setError('라이브러리를 불러오지 못했습니다.'));listVersions().then(v=>{setVersions(v);const last=localStorage.getItem(workspaceKey('ideation-last-model'));if(last&&(last.startsWith('chat:')||v.some(x=>x.id===last)))setSelected(last);}).catch(()=>setError('이 기기의 작업을 읽지 못했습니다.'));if(isIPad()&&!isStandalone()&&!sessionStorage.getItem('installation-intro-dismissed'))setInstall(true);},[]);
+ useEffect(()=>{fetch(import.meta.env.BASE_URL+'samples.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(setSamples).catch(()=>setError('라이브러리를 불러오지 못했습니다.'));listVersions().then(async v=>{
+  setVersions(old=>[...v,...old.filter(model=>!v.some(found=>found.id===model.id))]);
+  const last=localStorage.getItem(workspaceKey('ideation-last-model'));
+  const initial=hosted?await initialHostedChat(v.some(model=>model.draftId==='create'),last):last;
+  if(initial&&(initial.startsWith('chat:')||v.some(x=>x.id===initial)))setSelected(initial);
+  setWorkspaceReady(true);
+ }).catch(()=>setError('이 기기의 작업을 읽지 못했습니다.'));if(isIPad()&&!isStandalone()&&!sessionStorage.getItem('installation-intro-dismissed'))setInstall(true);},[]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
  useEffect(()=>{if(!currentVersion){setNewSample(null);return;}const s=versionSample(currentVersion);setNewSample(s);return()=>{URL.revokeObjectURL(s.glb);URL.revokeObjectURL(s.cad);};},[currentVersion]);
  useEffect(()=>{let stale=false;setNoteLoading(true);setDirty(false);setTarget('all');if(!selected){setObjects([]);setReady(false);}readNote(selected).then(n=>{if(!stale)setNote(n||empty());}).catch(()=>{if(!stale){setNote(empty());setError('수정 초안을 읽지 못했습니다.');}}).finally(()=>{if(!stale)setNoteLoading(false);});if(currentVersion)setObjects(currentVersion.objects);else if(sourceSample)fetch(sourceSample.manifest).then(r=>r.json()).then(m=>{if(!stale)setObjects(m.objects.map((o:any,i:number)=>({id:o.object_id,name:`매스 ${i+1}`,bounds:o.bounds_mm})));}).catch(()=>{if(!stale)setError('모델 정보를 불러오지 못했습니다.');});return()=>{stale=true;};},[selected,sourceSample?.manifest]);
@@ -132,7 +155,7 @@ export default function App(){
   const v:ModelVersion={...output,...(signature?{approvedCandidate:{signature,plan:result.plan}}:{}),id:crypto.randomUUID(),draftId:!revise?(selected||'create'):undefined,parent:revise?selected:undefined,title:revise?sourceSample!.title:(input.prompt.trim().slice(0,40)||'아이디어'),createdAt:new Date().toISOString(),source:(reused||result.provenance?.provider==='openai')?'ai-mesh':'test-fixture',intent:{...(revise?structuredClone(note):empty()),text:input.prompt,stylePreset:input.stylePreset,strokes:revise?structuredClone(note.strokes):input.strokes},assets:input.assets,provenance:{...result.provenance,timing:{...result.provenance?.timing,meshMs:Math.round(performance.now()-meshStarted)}},summary:result.plan.summary};
   signal.throwIfAborted();task.committing=true;progress("save","모델 저장 중…");await commitVersion(v,{...materials,...Object.fromEntries((result.plan.finishes||[]).map((item:any)=>[item.id,item.finish]))},task.start);outcome=reused?"reused":"done";if(!reused)recordTime(input.model,input.effort,images.length,(performance.now()-started)/1000);
  }catch(e){if(signal.aborted){outcome='cancelled';const confirmed=!ticket||await cancelJob(ticket);ticket=undefined;if(!confirmed)setError('중지 요청을 서버에서 확인하지 못했습니다. 이 결과는 적용되지 않습니다.');else setToast('생성을 중지했습니다.');}else setError(e instanceof Error?e.message:'AI 생성에 실패했습니다.');}finally{track('finished');if(hosted)void studioFetch('/api/timing',{method:'POST',headers:{'Content-Type':'application/json','x-ideastage-model':input.model},body:JSON.stringify({id:crypto.randomUUID(),effort:input.effort,outcome,stages:Object.fromEntries(Object.entries(stages).map(([k,v])=>[k,Math.round(v)])),total:Math.round(performance.now()-began)})}).catch(()=>{});if(ticket)void jobRequest('release',ticket).catch(()=>{});jobs.current.delete(chatKey);redrawJobs();}};
- const commitVersion=async(v:ModelVersion,finish:Finishes,start:number)=>{v.finishes=finish;await publishVersion(v);setRedoVersions(old=>({...old,[selected]:v.id}));setToast("모델 생성 완료 · "+Math.max(1,Math.round((Date.now()-start)/1000))+"초 소요");playCompletion();setVersions(old=>[...old,versionSummary(v)]);if(visible.current!==selected||document.hidden){setUnread(old=>[...new Set([...old,chatKey])]);if(visible.current!==selected)return;}visible.current=v.id;setMarking(false);setMeasuring(false);setPanel(null);setReady(false);setSelected(v.id);localStorage.setItem(workspaceKey('ideation-last-model'),v.id);setDirty(false);setNote(empty());};
+ const commitVersion=async(v:ModelVersion,finish:Finishes,start:number)=>{v.finishes=finish;await publishVersion(v);if(hosted)window.dispatchEvent(new Event('ideastage-local-change'));setRedoVersions(old=>({...old,[selected]:v.id}));setToast("모델 생성 완료 · "+Math.max(1,Math.round((Date.now()-start)/1000))+"초 소요");playCompletion();setVersions(old=>[...old,versionSummary(v)]);if(visible.current!==selected||document.hidden){setUnread(old=>[...new Set([...old,chatKey])]);if(visible.current!==selected)return;}visible.current=v.id;setMarking(false);setMeasuring(false);setPanel(null);setReady(false);setSelected(v.id);localStorage.setItem(workspaceKey('ideation-last-model'),v.id);setDirty(false);setNote(empty());};
  const capture=()=>{const a=document.createElement('a');a.href=viewer.current?.capture()||'';a.download='ideation.png';a.click();};
  return <main className="canvas-app" data-theme={dark?"dark":"light"}>
   <section className="full-viewport" ref={viewport} aria-label="3D 작업 공간">
@@ -160,11 +183,11 @@ export default function App(){
    {panel==='library'&&<><button className="secondary wide" onClick={()=>void choose('').then(()=>setPanel(null))}>빈 작업 열기</button>{chronologicalVersions(versions).reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><Box size={20}/><span>{v.title}<small>{new Date(v.createdAt).toLocaleString('ko-KR')}</small></span>{selected===v.id&&<Check size={17}/>}</button>)}</>}
    {(panel==='history'||panel==='chatHistory')&&<VersionHistory versions={panel==='history'?versions:versions.filter(v=>groups.find(g=>g.ids.has(selected))?.ids.has(v.id))} selected={selected} onChoose={id=>void choose(id)}/>}
    {panel==='export'&&sourceSample&&<><ModelExport key={selected+JSON.stringify(materials)} title={sourceSample.title} meshes={async()=>(await currentMeshes()).map(m=>{const f=materials[m.id]||materials.all;return f?{...m,finish:{...finishPresets[f.kind],...f}}:m;})}/><button className="export-option" onClick={capture}><Camera/><span>화면 · PNG</span></button></>}
-   {panel==='settings'&&<><label className="setting-row">화면 모드<select value={dark?'dark':'light'} onChange={e=>{setDark(e.target.value==='dark');localStorage.setItem('ideastage-display',e.target.value);}}><option value="light">라이트</option><option value="dark">다크</option></select></label><button className="setting-row" onClick={()=>setPanel('history')}>버전 이력</button><ChatGPTConnection busy={busy||mediaBusy}/><button className="setting-row" aria-pressed={shadows} onClick={()=>setShadows(!shadows)}>그림자 {shadows?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setGrid(!grid)}>그리드 {grid?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setHuman(!human)}>인체 기준 {human?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setWire(!wire)}>와이어프레임 {wire?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setInstall(true)}>홈 화면에 설치</button><button className="secondary wide" disabled={update.status==='available'&&(anyBusy||dirty||marking||inputDirty||mediaBusy)} onClick={()=>void (update.status==='available'?update.apply():update.check())}>{update.status==='available'?'업데이트 적용':'업데이트 확인'}</button><p className="context-note">{update.status==='current'?'최신 버전':update.status==='offline'?'오프라인':update.status==='error'?'업데이트 확인 실패':update.status==='available'?'업데이트 대기':'업데이트 확인 중'}</p><p className="context-note">작업은 이 기기에 저장됩니다.</p></>}
+   {panel==='settings'&&<><label className="setting-row">화면 모드<select value={dark?'dark':'light'} onChange={e=>{setDark(e.target.value==='dark');localStorage.setItem('ideastage-display',e.target.value);}}><option value="light">라이트</option><option value="dark">다크</option></select></label><button className="setting-row" onClick={()=>setPanel('history')}>버전 이력</button><ChatGPTConnection busy={busy||mediaBusy}/><button className="setting-row" aria-pressed={shadows} onClick={()=>setShadows(!shadows)}>그림자 {shadows?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setGrid(!grid)}>그리드 {grid?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setHuman(!human)}>인체 기준 {human?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setWire(!wire)}>와이어프레임 {wire?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setInstall(true)}>홈 화면에 설치</button><button className="secondary wide" disabled={update.status==='available'&&(anyBusy||dirty||marking||inputDirty||mediaBusy)} onClick={()=>void (update.status==='available'?update.apply():update.check())}>{update.status==='available'?'업데이트 적용':'업데이트 확인'}</button><p className="context-note">{update.status==='current'?'최신 버전':update.status==='offline'?'오프라인':update.status==='error'?'업데이트 확인 실패':update.status==='available'?'업데이트 대기':'업데이트 확인 중'}</p><p className="context-note">{hosted?syncStatus:'작업은 이 기기에 저장됩니다.'}</p></>}
   </section>}
   <section className={"chat-dock glass"+(folded?" folded":"")} aria-label="모델 대화 입력" hidden={marking}>
    <button className="fold-chat" aria-label={folded?"채팅 열기":"접기"} aria-expanded={!folded} onClick={()=>setFolded(!folded)}>{folded?<MessageCircle/>:<ChevronDown/>}</button><div hidden={folded}>
-   <AIComposer onHistory={()=>setPanel("chatHistory")} stopGeneration={job&&!job.committing&&!job.controller.signal.aborted?stopGeneration:undefined} progress={busy?[workLabel,estimated,elapsed+"초 경과"].filter(Boolean).join(" · "):""} key={selected||'create'} context={selected||'create'} intent={sourceSample?note:undefined} busy={busy} onSubmit={aiProduce} onError={setError} onActivity={setMediaBusy} onDraftChange={setInputDirty} onSketch={sourceSample?startMarkup:undefined} onRemoveSketch={index=>{if(index!==undefined&&index>=0){edit({views:note.views?.filter((_,i)=>i!==index)});return;}edit({strokes:[],snapshot:undefined,camera:undefined,aspect:undefined});setRedo([]);}}/></div>
+   {workspaceReady&&<AIComposer onHistory={()=>setPanel("chatHistory")} stopGeneration={job&&!job.committing&&!job.controller.signal.aborted?stopGeneration:undefined} progress={busy?[workLabel,estimated,elapsed+"초 경과"].filter(Boolean).join(" · "):""} key={selected||'create'} context={selected||'create'} intent={sourceSample?note:undefined} busy={busy} onSubmit={aiProduce} onError={setError} onActivity={setMediaBusy} onDraftChange={setInputDirty} onSketch={sourceSample?startMarkup:undefined} onRemoveSketch={index=>{if(index!==undefined&&index>=0){edit({views:note.views?.filter((_,i)=>i!==index)});return;}edit({strokes:[],snapshot:undefined,camera:undefined,aspect:undefined});setRedo([]);}}/>}</div>
   </section>
   {error&&<div className="floating-alert glass" role="alert"><span>{error}</span><button aria-label="오류 닫기" onClick={()=>setError('')}><X size={18}/></button></div>}
   {install&&<Install close={()=>{setInstall(false);sessionStorage.setItem('installation-intro-dismissed','1');}}/>}

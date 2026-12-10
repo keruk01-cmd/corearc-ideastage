@@ -1,13 +1,11 @@
 import {Folder,FolderOpen,FolderPlus,Pin,PinOff,MessageSquare} from 'lucide-react';
-﻿import {useRef,useState,type DragEvent,type PointerEvent as RowEvent} from 'react';
-import {workspaceKey} from './hosted';
+﻿import {useEffect,useRef,useState,type DragEvent,type PointerEvent as RowEvent} from 'react';
+import {loadLayout,storeLayout,type ProjectLayout as Meta} from './workspace-layout';
 type Chat={key:string;id:string;title:string;active:boolean};
-type Meta={pinned?:string[];closed?:string[];removed?:string[];projects:{id:string;name:string}[];names:Record<string,string>;groups:Record<string,string>;order:string[]};
-const empty:Meta={projects:[],names:{},groups:{},order:[]};
-const storage=()=>workspaceKey('ideastage-chat-projects');
 export default function ChatProjects({unread,chats,disabled,choose}:{unread:string[];chats:Chat[];disabled:boolean;choose:(id:string)=>void}){
- const [meta,set]=useState<Meta>(()=>{try{return JSON.parse(localStorage.getItem(storage())||'null')||empty;}catch{return empty;}});
- function save(next:Meta){try{localStorage.setItem(storage(),JSON.stringify(next));set(next);}catch{window.alert('프로젝트 구성을 저장하지 못했습니다.');}}
+ const [meta,set]=useState(loadLayout);
+ useEffect(()=>{const read=()=>set(loadLayout());window.addEventListener('ideastage-layout',read);return()=>window.removeEventListener('ideastage-layout',read);},[]);
+ function save(next:Meta){try{storeLayout(next);set(next);}catch{window.alert('프로젝트 구성을 저장하지 못했습니다.');}}
  const sorted=chats.filter(c=>!meta.removed?.includes(c.key)).sort((a,b)=>(meta.order.includes(a.key)?meta.order.indexOf(a.key):Infinity)-(meta.order.includes(b.key)?meta.order.indexOf(b.key):Infinity));
  function move(key:string,group:string,before?:string){
   if(key===before)return;

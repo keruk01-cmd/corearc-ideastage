@@ -10,10 +10,10 @@ export function workspaceKey(name:string){
  if(hosted && !owner) throw Error('로그인이 필요합니다.');
  return hosted ? name+':'+owner : name;
 }
-export async function studioFetch(path:string, init:RequestInit={}){
+export async function studioFetch(path:string, init:RequestInit={},expectedOwner?:string){
  if(!client)return fetch(path,init);
  const {data}=await client.auth.getSession();
- if(!data.session)return new Response(null,{status:401});
+ if(!data.session||(expectedOwner&&expectedOwner!==data.session.user.id))return new Response(null,{status:401});
  const headers=new Headers(init.headers);
  headers.set('Authorization','Bearer '+data.session.access_token);
  headers.set('apikey',anon);

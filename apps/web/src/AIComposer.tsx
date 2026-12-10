@@ -31,6 +31,13 @@ export default function AIComposer({stopGeneration,progress,onHistory,context,in
  const saveSequence=useRef(0);const {status}=useChatGPTSession();
  const loaded=useRef(false);loaded.current=!loading;
  useEffect(()=>()=>{if(loaded.current)void writeNote('ai:'+context,draft.current).catch(()=>{});},[context]);
+ useEffect(()=>{
+  let active=true;
+  const receive=(e:Event)=>{if((e as CustomEvent).detail!=='ai:'+context||document.activeElement===inputRef.current)return;
+   void readNote('ai:'+context).then(n=>{if(active&&n&&n.updatedAt>=draft.current.updatedAt){setPrompt(n.text);setAssets(n.assets||[]);setStrokes(n.strokes);}});};
+  window.addEventListener('ideastage-remote-note',receive);
+  return()=>{active=false;window.removeEventListener('ideastage-remote-note',receive);};
+ },[context]);
  const voice=useVoiceInput(text=>setPrompt(p=>(p+(p?'\n':'')+text).slice(0,12000)),()=>{},onError);
  const preset='default';const levels=status?.model==='gpt-6.1-sol'?['none','low','medium','high','xhigh']:['low','medium','high','xhigh','max'];const [depth,setDepth]=useState(()=>Number(localStorage.getItem('ideastage-depth')??2));
  const [modelChanging,setModelChanging]=useState(false);

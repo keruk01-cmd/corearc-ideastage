@@ -1,0 +1,83 @@
+import {studioFetch,workspaceKey} from './hosted';
+import {fullVersion,localVersionIds,localNoteStamps,noteStamp,publishVersion,readNote,writeNote,versionSummary} from './storage';
+import {settingRecords,receiveSettings} from './workspace-layout';
+import {packWorkspace,unpackWorkspace,fromBase64,toBase64} from './workspace-codec';
+import type {ModelVersion} from './design';
+
+type Row={item:string;stamp:string;parts:number};
+type Events={status:(message:string)=>void;version:(v:ModelVersion)=>void;notes:()=>void;settings:()=>void};
+export function startWorkspaceSync(events:Events){
+ const owner=workspaceKey('').slice(1),controller=new AbortController(),signal=controller.signal;
+ let active=false,queued=false,timer:ReturnType<typeof setTimeout>;
+ async function api(action:string,body:unknown){
+  signal.throwIfAborted();
+  const r=await studioFetch('/api/workspace/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(45000)])},owner);
+  if(!r.ok)throw Error('sync '+r.status);
+  const data=await r.json();signal.throwIfAborted();return data;
+ }
+ async function upload(item:string,stamp:string,value:unknown){
+  const bytes=await packWorkspace(value),size=384*1024,parts=Math.ceil(bytes.length/size);
+  for(let part=0;part<parts;part++){
+   const result=await api('write',{item,stamp,part,parts,bytes:toBase64(bytes.subarray(part*size,(part+1)*size))});
+   if(result.complete)return;
+  }
+  throw Error('incomplete upload');
+ }
+ async function download(row:Row){
+  const chunks=[];
+  for(let part=0;part<row.parts;part++){const {bytes}=await api('read',{item:row.item,stamp:row.stamp,part});chunks.push(fromBase64(bytes));}
+  const value=await unpackWorkspace(chunks);signal.throwIfAborted();return value;
+ }
+ async function sync(){
+  if(signal.aborted)return;
+  if(active){queued=true;return;}
+  active=true;queued=false;
+  try{
+   events.status('계정 동기화 중…');
+   const remote=new Map<string,Row>();
+   let after='';for(;;){
+    const page:Row[]=await api('list',{after});
+    for(const row of page)remote.set(row.item,row);
+    if(page.length<200)break;after=page[page.length-1].item;
+   }
+   const versions=new Set(await localVersionIds()),notes=await localNoteStamps(),settings=settingRecords();
+   signal.throwIfAborted();
+   const pendingSettings=[];
+   for(const row of remote.values()){
+    const split=row.item.indexOf(':'),kind=row.item.slice(0,split),id=row.item.slice(split+1);
+    if(kind==='version'&&!versions.has(id)){
+     const v:ModelVersion=await download(row);
+     if(v.id!==id||!(v.glb instanceof Uint8Array))throw Error('invalid version');
+     try{await publishVersion(v);}catch(e){if(!(e instanceof DOMException&&e.name==='ConstraintError'))throw e;}
+     signal.throwIfAborted();events.version(versionSummary(v));
+    }else if(kind==='note'&&(!notes.has(id)||notes.get(id)!<row.stamp)){
+     const value=await download(row);if(await writeNote(id,value,row.stamp)){
+      signal.throwIfAborted();window.dispatchEvent(new CustomEvent('ideastage-remote-note',{detail:id}));events.notes();
+     }
+    }else if(kind==='setting'&&(!settings.has(id)||settings.get(id)!.stamp<row.stamp||settings.get(id)!.stamp==='0000000000000-legacy'&&!localStorage.getItem(workspaceKey('layout-seen:'+id)))){
+     pendingSettings.push({id,stamp:row.stamp,value:await download(row)});
+    }
+   }
+   if(pendingSettings.length){receiveSettings(pendingSettings);for(const s of pendingSettings)if(s.stamp==='0000000000000-legacy')localStorage.setItem(workspaceKey('layout-seen:'+s.id),'1');events.settings();}
+   for(const id of versions){
+    const key='version:'+id;if(remote.has(key))continue;
+    const v=await fullVersion(id);if(v)await upload(key,'0000000000000-version',v);
+   }
+   for(const [id,stamp] of notes){
+    const key='note:'+id;if(remote.has(key)&&remote.get(key)!.stamp>=stamp)continue;
+    const value=await readNote(id);if(value&&noteStamp(value)===stamp)await upload(key,stamp,value);
+   }
+   for(const [id,value] of settingRecords()){
+    const key='setting:'+id;if(!remote.has(key)||remote.get(key)!.stamp<value.stamp)await upload(key,value.stamp,value.value);
+   }
+   if(!signal.aborted)events.status('계정 동기화 완료');
+  }catch{if(!signal.aborted)events.status('기기에 저장됨 · 계정 동기화 재시도 대기');}
+  finally{active=false;if(queued&&!signal.aborted)schedule();}
+ }
+ function schedule(){clearTimeout(timer);if(!signal.aborted)timer=setTimeout(()=>void sync(),800);}
+ function visible(){if(!document.hidden)schedule();}
+ const interval=setInterval(visible,30000);
+ window.addEventListener('focus',visible);window.addEventListener('online',schedule);window.addEventListener('ideastage-local-change',schedule);
+ document.addEventListener('visibilitychange',visible);schedule();
+ return ()=>{controller.abort();clearTimeout(timer);clearInterval(interval);window.removeEventListener('focus',visible);window.removeEventListener('online',schedule);window.removeEventListener('ideastage-local-change',schedule);document.removeEventListener('visibilitychange',visible);};
+}

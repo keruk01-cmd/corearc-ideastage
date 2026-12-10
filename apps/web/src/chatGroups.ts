@@ -3,6 +3,7 @@ import type {ModelVersion} from './design';
 
 export function chatGroups(versions:ModelVersion[]){
  const byId=new Map(versions.map(v=>[v.id,v]));
+ let legacyAssigned=false;
  const groups=new Map<string,{chatId:string; title:string; latest:ModelVersion; ids:Set<string>}>();
  for(const version of chronologicalVersions(versions)){
   let root=version;
@@ -11,7 +12,12 @@ export function chatGroups(versions:ModelVersion[]){
    visited.add(root.id);
    root=byId.get(root.parent)!;
   }
-  const group=groups.get(root.id)??{chatId:root.draftId||root.id,title:root.title,latest:version,ids:new Set<string>()};
+  let group=groups.get(root.id);
+  if(!group){
+   const legacy=root.draftId==='create';
+   group={chatId:legacy&&legacyAssigned?root.id:root.draftId||root.id,title:root.title,latest:version,ids:new Set<string>()};
+   if(legacy)legacyAssigned=true;
+  }
   group.latest=version;
   group.ids.add(version.id);
   groups.set(root.id,group);

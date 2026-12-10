@@ -1,9 +1,55 @@
-import {workspaceKey} from './hosted';
+import {hosted,workspaceKey} from './hosted';
+import {stamp} from './workspace-layout';
 import type { Note } from './types';
 const DB_NAME='ideation-preview-v1';
-async function database():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const req=indexedDB.open(workspaceKey(DB_NAME),1);req.onupgradeneeded=()=>req.result.createObjectStore('notes');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+async function database():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
+ const req=indexedDB.open(workspaceKey(DB_NAME),hosted?2:1);
+ req.onupgradeneeded=()=>{
+  const store=req.result.objectStoreNames.contains('notes')?req.transaction!.objectStore('notes'):req.result.createObjectStore('notes');
+  if(!hosted)return;
+  store.createIndex('sync-stamp','cloudStamp');
+  const scan=store.openCursor();scan.onsuccess=()=>{const c=scan.result;if(c){if(hasContent(c.value))c.update({...c.value,cloudStamp:noteStamp(c.value)});c.continue();}};
+ };
+ req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};req.onerror=()=>reject(req.error);
+});}
 export async function readNote(id:string):Promise<Note|undefined>{const db=await database();return new Promise((resolve,reject)=>{const tx=db.transaction('notes','readonly');const req=tx.objectStore('notes').get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();});}
-export async function writeNote(id:string,note:Note){const db=await database();return new Promise<void>((resolve,reject)=>{const tx=db.transaction('notes','readwrite');tx.objectStore('notes').put(note,id);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};});}
+// Older clients used the literal "create" for the initial draft on every device.
+export async function initialHostedChat(hasLegacyModel:boolean,last:string|null){
+ const pref=workspaceKey('ideastage-initial-chat');
+ const id=localStorage.getItem(pref)||'chat:'+crypto.randomUUID();
+ localStorage.setItem(pref,id);
+ if(!hasLegacyModel){
+  const db=await database();
+  try{await new Promise<void>((resolve,reject)=>{
+   const tx=db.transaction('notes','readwrite'),store=tx.objectStore('notes'),r=store.get('ai:create');
+   r.onsuccess=()=>{const old=r.result;if(!old||!hasContent(old))return;
+    const target=store.get('ai:'+id);target.onsuccess=()=>{if(!target.result){store.put(old,'ai:'+id);store.delete('ai:create');}};};
+   tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+  });}finally{db.close();}
+ }
+ return last||id;
+}
+type SyncedNote=Note & {cloudStamp?:string};
+export const noteStamp=(note:SyncedNote)=>note.cloudStamp||String(Date.parse(note.updatedAt)||0).padStart(13,'0')+'-legacy';
+function hasContent(n:Note){return Boolean(n.text||n.strokes.length||n.assets?.length||n.views?.length||n.snapshot);}
+export async function writeNote(id:string,note:Note,remoteStamp?:string){
+ const db=await database();
+ return new Promise<boolean>((resolve,reject)=>{
+  const tx=db.transaction('notes','readwrite'),store=tx.objectStore('notes'),request=store.get(id);let changed=false;
+  request.onsuccess=()=>{
+   const prior=request.result as SyncedNote|undefined;
+   if(remoteStamp&&prior&&noteStamp(prior)>=remoteStamp)return;
+   if(!remoteStamp&&hosted){
+    if(!hasContent(note)&&!prior)return;
+    if(prior&&note.updatedAt<prior.updatedAt)return;
+    if(prior&&note.text===prior.text&&note.stylePreset===prior.stylePreset&&note.snapshot===prior.snapshot&&JSON.stringify(note.camera)===JSON.stringify(prior.camera)&&note.aspect===prior.aspect&&JSON.stringify(note.strokes)===JSON.stringify(prior.strokes)&&JSON.stringify(note.views)===JSON.stringify(prior.views)&&JSON.stringify((note.assets||[]).map(a=>a.id))===JSON.stringify((prior.assets||[]).map(a=>a.id)))return;
+   }
+   store.put({...note,cloudStamp:remoteStamp||stamp(Date.parse(note.updatedAt)||Date.now())},id);changed=true;
+  };
+  tx.oncomplete=()=>{db.close();if(hosted&&changed&&!remoteStamp)window.dispatchEvent(new Event('ideastage-local-change'));resolve(changed);};
+  tx.onabort=tx.onerror=()=>{db.close();reject(tx.error);};
+ });
+}
 
 import type {ModelVersion} from './design';
 async function designs():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const req=indexedDB.open(workspaceKey('ideation-designs-v1'),1);req.onupgradeneeded=()=>req.result.createObjectStore('versions',{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -40,4 +86,22 @@ export async function listChatDrafts(){
   tx.oncomplete=()=>{db.close();resolve(rows);};
   tx.onabort=()=>{db.close();reject(tx.error);};
  });
+}
+
+export async function localVersionIds(){
+ const db=await designs();try{return await new Promise<string[]>((resolve,reject)=>{
+  const r=db.transaction('versions').objectStore('versions').getAllKeys();r.onsuccess=()=>resolve(r.result as string[]);r.onerror=()=>reject(r.error);
+ });}finally{db.close();}
+}
+export async function fullVersion(id:string){
+ const db=await designs();try{return await new Promise<ModelVersion|undefined>((resolve,reject)=>{
+  const r=db.transaction('versions').objectStore('versions').get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+ });}finally{db.close();}
+}
+export async function localNoteStamps(){
+ const db=await database();try{return await new Promise<Map<string,string>>((resolve,reject)=>{
+  const items=new Map<string,string>(),r=db.transaction('notes').objectStore('notes').index('sync-stamp').openKeyCursor();
+  r.onsuccess=()=>{const c=r.result;if(!c){resolve(items);return;}items.set(String(c.primaryKey),String(c.key));c.continue();};
+  r.onerror=()=>reject(r.error);
+ });}finally{db.close();}
 }
