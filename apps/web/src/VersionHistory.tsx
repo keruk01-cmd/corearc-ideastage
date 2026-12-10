@@ -12,6 +12,7 @@ export default function VersionHistory({versions,selected,onChoose}:{versions:Mo
  const children=ordered.filter(v=>v.parent===selected);
  return <>
   {!ordered.length&&<p>아직 적용한 변경안이 없습니다.</p>}
+  {current?.provenance?.sources?.length? <details><summary>건물 참고 출처 ({current.provenance.sources.length})</summary><ul>{current.provenance.sources.map(source=><li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a></li>)}</ul></details>:null}
   {current&&<div aria-label="버전 탐색">
    <p className="context-note">현재 {labels.get(current.id)}</p>
    {current.parent&&labels.has(current.parent)&&<button className="secondary wide" onClick={()=>onChoose(current.parent!)}><Undo2 size={18}/>이전 버전 · {labels.get(current.parent)}</button>}

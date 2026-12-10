@@ -1,4 +1,4 @@
-import {facadeParts} from './facade.mjs';
+import {assemblyParts,boxedKind,productSections} from './assemblies.mjs';
 import * as T from 'three';
 
 export const LIMITS = {objects:48, triangles:250000, bytes:32*1024*1024};
@@ -41,8 +41,9 @@ export function panelOutline(o){
 
 export function validateRecipe(o) {
   if(!o||typeof o.id!=='string'||!/^[-\w]{1,80}$/.test(o.id)||typeof o.name!=='string'||o.name.length>120||!vector(o.position)||!vector(o.rotation,-360,360)||!vector(o.size,.001,200))fail('유효하지 않은 3D 객체입니다.');
-  if(!['box','cylinder','cone','sphere','extrude','lathe','loft','panelLine','facade'].includes(o.kind))fail('지원하지 않는 3D 형상입니다.');
-  if(o.kind==='facade')facadeParts(o);
+  if(!['box','cylinder','cone','sphere','extrude','lathe','loft','panelLine','facade','stairFlight','structureGrid','massStack','productShell'].includes(o.kind))fail('지원하지 않는 3D 형상입니다.');
+  if(boxedKind(o.kind))assemblyParts(o);
+  if(o.kind==='productShell')productSections(o);
   if(o.kind==='panelLine')panelOutline(o);
   if(o.kind==='extrude')polygon(o.profile);
   if(o.kind==='lathe'){
@@ -69,9 +70,9 @@ function loftGeometry(sections){
 
 export function compileObject(o){
   validateRecipe(o);let g;const [x,y,z]=o.size;
-  if(o.kind==='facade'){
+  if(boxedKind(o.kind)){
     const unit=new T.BoxGeometry(1,1,1),v=unit.attributes.position,positions=[],indices=[];
-    for(const {center,size} of facadeParts(o)){const offset=positions.length/3;
+    for(const {center,size} of assemblyParts(o)){const offset=positions.length/3;
       for(let i=0;i<v.count;i++)positions.push(center[0]+v.getX(i)*size[0],center[1]+v.getY(i)*size[1],center[2]+v.getZ(i)*size[2]);
       for(const j of unit.index.array)indices.push(offset+j);
     }
@@ -82,7 +83,7 @@ export function compileObject(o){
   if(o.kind==='cylinder'||o.kind==='cone')g=new T.CylinderGeometry(o.kind==='cone'?0:.5,.5,y,80).scale(x,1,z);
   if(o.kind==='extrude')g=loftGeometry([{height:0,points:o.profile},{height:y,points:o.profile}]);
   if(o.kind==='panelLine'){const points=panelOutline(o);g=loftGeometry([{height:0,points},{height:y,points}]);}
-  if(o.kind==='loft')g=loftGeometry(o.sections);
+  if(o.kind==='loft'||o.kind==='productShell')g=loftGeometry(o.kind==='loft'?o.sections:productSections(o));
   if(o.kind==='lathe')g=new T.LatheGeometry(o.profile.map(p=>new T.Vector2(...p)),48);
   const q=new T.Quaternion().setFromEuler(new T.Euler(...o.rotation.map(T.MathUtils.degToRad),'XYZ'));
   g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(...o.position),q,new T.Vector3(1,1,1)));
@@ -112,15 +113,15 @@ export function transformMeshes(meshes,change){
   if(change.operation==='scale')mat.makeScale(change.value,change.value,change.value);
   if(change.operation==='rotate')mat.makeTranslation(center.x,0,center.z).multiply(new T.Matrix4().makeRotationY(change.value*Math.PI/180)).multiply(new T.Matrix4().makeTranslation(-center.x,0,-center.z));
   if(change.operation.startsWith('move'))mat.makeTranslation(change.operation==='moveX'?change.value/1000:0,change.operation==='moveZ'?change.value/1000:0,change.operation==='moveY'?-change.value/1000:0);
-  return validateMeshes(meshes.map(m=>{if(!selected.includes(m))return structuredClone(m);if(change.operation==='scale'&&m.recipe){const r=structuredClone(m.recipe),scaled=a=>a.map(n=>n*change.value);r.size=scaled(r.size);r.position=scaled(r.position);if(r.kind==="facade")r.frameWidth*=change.value;else r.profile=r.profile.map(scaled);if(r.sections)r.sections=r.sections.map(section=>({height:section.height*change.value,points:section.points.map(scaled)}));return compileObject(r);}const positions=[];for(let i=0;i<m.positions.length;i+=3)positions.push(...new T.Vector3().fromArray(m.positions,i).applyMatrix4(mat).toArray());return {...structuredClone(m),positions,recipe:undefined};}));
+  return validateMeshes(meshes.map(m=>{if(!selected.includes(m))return structuredClone(m);if(change.operation==='scale'&&m.recipe){const r=structuredClone(m.recipe),scaled=a=>a.map(n=>n*change.value);r.size=scaled(r.size);r.position=scaled(r.position);if(r.kind==="facade")r.frameWidth*=change.value;else if(r.profile)r.profile=r.profile.map(scaled);if(r.sections)r.sections=r.sections.map(section=>({height:section.height*change.value,points:section.points.map(scaled)}));return compileObject(r);}const positions=[];for(let i=0;i<m.positions.length;i+=3)positions.push(...new T.Vector3().fromArray(m.positions,i).applyMatrix4(mat).toArray());return {...structuredClone(m),positions,recipe:undefined};}));
 }
 
 export function applyPlan(plan,current=[],target='all'){
   if(plan.status!=='plan')fail(plan.questions?.join('\n')||plan.summary||'3D 계획을 만들지 못했습니다.');
   if(!Array.isArray(plan.objects)||!Array.isArray(plan.edits))fail('유효하지 않은 생성 계획입니다.');
   let facadeTriangles=0;
-  for(const o of [...plan.objects,...plan.edits.map(e=>e.object)])if(o?.kind==='facade'){
-    validateRecipe(o);facadeTriangles+=facadeParts(o).length*12;
+  for(const o of [...plan.objects,...plan.edits.map(e=>e.object)])if(boxedKind(o?.kind)){
+    validateRecipe(o);facadeTriangles+=assemblyParts(o).length*12;
     if(facadeTriangles>LIMITS.triangles)fail('입면의 전체 면 수가 모델 한도를 넘었습니다.');
   }
   if(!current.length){if(plan.edits.length)fail('새 모델에 수정 명령을 사용할 수 없습니다.');return validateMeshes(plan.objects.map(compileObject));}
