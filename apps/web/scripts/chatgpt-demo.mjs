@@ -53,7 +53,7 @@ const server = http.createServer(async (req, res) => {
       const headers = new Headers();
       for (const [name, value] of Object.entries(req.headers)) if (value && !name.startsWith('oai-authenticated-user-')) headers.set(name, Array.isArray(value) ? value.join(',') : value);
       headers.set('oai-authenticated-user-id', auth.registration.clientId);
-      const request = new Request(url, {method: req.method, headers, ...(req.method !== 'GET' && req.method !== 'HEAD' ? {body: req, duplex: 'half'} : {})});
+      const stop=new AbortController();res.once('close',()=>{if(!res.writableEnded)stop.abort();});const request = new Request(url, {signal:stop.signal,method: req.method, headers, ...(req.method !== 'GET' && req.method !== 'HEAD' ? {body: req, duplex: 'half'} : {})});
       const streaming=url.pathname==='/api/model-plan'&&req.headers.accept?.includes('application/x-ndjson');
       if(streaming){res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.write(JSON.stringify({type:'progress',phase:'planning',characters:0})+'\n');}
       const response = await handleAPI(request, {DB, OPENAI_API_KEY: auth.accessToken(), OPENAI_MODEL: auth.model, CHATGPT_PLAN: true},{referenceGuide,onProgress:streaming?(progress)=>{if(!res.destroyed)res.write(JSON.stringify({type:'progress',...progress})+'\n');}:undefined});

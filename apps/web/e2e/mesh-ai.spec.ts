@@ -34,3 +34,16 @@ test('video reference persists after reload and follows its model revision',asyn
  expect(saved.find(v=>v.parent)?.assets).toHaveLength(0);
  expect(saved.find(v=>!v.parent)?.assets[0].blob).toBeUndefined();
 });
+
+test('stopping generation keeps the draft and never publishes a late result',async({page})=>{
+ await page.route('**/api/model-plan',async route=>{
+  await new Promise(r=>setTimeout(r,1200));
+  await route.fulfill({json:{plan:{status:'plan',summary:'fixture',questions:[],objects:[],edits:[]}}}).catch(()=>{});
+ });
+ await ready(page);
+ const input=page.getByLabel('AI 요청');await input.fill('중지할 모델');await input.press('Enter');
+ await page.getByRole('button',{name:/중지/}).click();
+ await expect(page.getByText('생성을 중지했습니다.')).toBeVisible();
+ await expect(input).toHaveValue('중지할 모델');
+ await expect(input).toBeEnabled();expect(await versions(page)).toHaveLength(0);
+});

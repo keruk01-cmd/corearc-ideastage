@@ -1,3 +1,4 @@
+import {jobTicket,jobAction} from './model-jobs.mjs';
 import {handleAPI} from './model-api.mjs';
 
 const SITE='https://corearc.kr';
@@ -28,15 +29,19 @@ Deno.serve(async request=>{
   if(!models.includes(model))return reply({error:'지원하지 않는 모델입니다.'},400);
   const key=Deno.env.get('IDEASTAGE_OPENAI_API_KEY');
   if(path==='api/chatgpt/status'&&request.method==='GET')return reply({mode:'company',localChatGPT:false,connected:!!key,account:'',model,models:models.map(id=>({id,name:id}))});
-  if(path!=='api/model-plan'||request.method!=='POST')return reply({},404);
+  if(!['api/model-plan','api/model-start','api/model-poll','api/model-cancel','api/model-release'].includes(path)||request.method!=='POST')return reply({},404);
   const chat=request.headers.get('x-ideastage-chat')||'create';
   if(!/^[a-zA-Z0-9:_-]{1,100}$/.test(chat))return reply({error:'대화 ID가 올바르지 않습니다.'},400);
   const ledger={
    reserve:input=>db('rpc/ideastage_reserve','POST',{p_id:input.requestId,p_user:user.id,p_email:email,p_chat:chat,p_prompt:input.prompt}),
-   finish:(id,status,usage)=>db('ideastage_chat_inputs?id=eq.'+encodeURIComponent(id)+'&user_id=eq.'+encodeURIComponent(user.id),'PATCH',{status,model,...usage})
+   finish:(id,status,usage,usedModel=model)=>db('ideastage_chat_inputs?id=eq.'+encodeURIComponent(id)+'&user_id=eq.'+encodeURIComponent(user.id),'PATCH',{status,model:usedModel,...usage})
   };
+  if(['api/model-poll','api/model-cancel','api/model-release'].includes(path)){
+   const {ticket}=await request.json();if(typeof ticket!=='string'||ticket.length>16000)return reply({},400);
+   try{const r=await jobAction(path.slice('api/model-'.length),ticket,user.id,service,key,ledger.finish);return reply(r.data,r.status);}catch(e){return reply({error:'작업 상태를 확인할 수 없습니다.'},String(e.code||'').startsWith('ERR_J')?403:503);}
+  }
   const internal=new Request(SITE+'/api/model-plan',{method:'POST',headers:{origin:SITE,'content-type':request.headers.get('content-type')||'', 'oai-authenticated-user-id':user.id},body:request.body,duplex:'half'});
-  const result=await handleAPI(internal,{OPENAI_API_KEY:key,OPENAI_MODEL:model},{ledger,referenceGuide});
+  const result=await handleAPI(internal,{OPENAI_API_KEY:key,OPENAI_MODEL:model},{ledger,referenceGuide,backgroundTicket:path==='api/model-start'?(data,input)=>jobTicket(data,input,user.id,service,model):undefined});
   return new Response(result.body,{status:result.status,headers:{...cors,'Content-Type':'application/json'}});
  }catch{return reply({error:'서버 연결을 확인해 주세요.'},503);}
 });

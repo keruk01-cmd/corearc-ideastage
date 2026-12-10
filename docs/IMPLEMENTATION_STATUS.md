@@ -276,3 +276,9 @@ Verified 51 unit tests and seven Chromium workflows including project drops, sim
 ## 2026-12-10 request diagnostics and generation estimates
 
 Hosted build 20261210075034468-62cd27 distinguishes provider timeout, output exhaustion, incomplete response, refusal, rate limiting, permission and invalid plan failures. API wait budget increased from 120 to 140 seconds, browser deadline from 130 to 155 seconds. Historical generic failures cannot be attributed from their UI message alone. The initial UI displays heuristic ranges, transitioning after three local successful timings for the same model, reasoning effort and reference-count bucket. No prompts or images are retained for estimates. Changed fold and settings icons. Validated 52 unit tests and four Chromium workflows. The previously reported individual request was not reproduced.
+
+## 2026-12-10 Cancellable ten-minute generation
+
+Hosted build 20261210075816263-d39981 submits company requests in OpenAI background mode and polls using short authenticated Edge calls. A signed job ticket binds revision scope, response ID and account. Stop and the ten-minute open-session deadline request provider cancellation. The client checks cancellation before publishing a new version. Background responses require temporary provider storage; the client requests deletion after receiving the result or cancelling. The job ticket is not persisted across a page close or reload; automatic resume and unattended server-side cleanup after disconnect are not implemented.
+
+Validation: 54 unit tests including elapsed-time simulation at 599 and 601 seconds and cross-account rejection. Chromium stop test confirmed preserved input and no new model version. A real company Astra request entered queued state, returned cancelled on POST cancel and accepted DELETE. No real ten-minute model or physical iPad run was performed.
