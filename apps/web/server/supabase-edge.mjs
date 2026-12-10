@@ -1,5 +1,5 @@
 import {jobTicket,jobAction} from './model-jobs.mjs';
-import {handleAPI} from './model-api.mjs';
+import {handleAPI,validatePlan} from './model-api.mjs';
 
 const SITE='https://corearc.kr';
 import referenceGuide from './media-modeling.md';
@@ -27,6 +27,22 @@ Deno.serve(async request=>{
   const path=new URL(request.url).pathname.split('/ideastage/').pop();
   const model=request.headers.get('x-ideastage-model')||models[0];
   if(!models.includes(model))return reply({error:'지원하지 않는 모델입니다.'},400);
+  if(request.method==='POST'&&path==='api/timing'){
+   const {id,effort,outcome,stages,total}=await request.json();
+   const allowed=['prepare','submit','queue','plan','mesh','save','recover','memory'];
+   const ms=n=>Number.isSafeInteger(n)&&n>=0;
+   if(!/^[0-9a-f-]{36}$/i.test(id)||!['none','low','medium','high','xhigh','max'].includes(effort)||!['done','failed','cancelled','reused','scan'].includes(outcome)||!ms(total)||!stages||!Object.entries(stages).every(([k,v])=>allowed.includes(k)&&ms(v)))return reply({},400);
+   await db('ideastage_generation_timings','POST',{id,model,effort,outcome,stages_ms:stages,total_ms:total});return reply({ok:true});
+  }
+  if(request.method==='POST'&&['api/memory-get','api/memory-save'].includes(path)){
+   const {signature,plan}=await request.json();if(!/^[0-9a-f]{64}$/.test(signature))return reply({},400);
+   const filter='?owner_id=eq.'+user.id+'&signature=eq.'+signature;
+   if(path==='api/memory-get'){const rows=await db('ideastage_approved_models'+filter+'&select=plan');return reply({plan:rows[0]?.plan??null});}
+   if(!plan||plan.status!=='plan'||JSON.stringify(plan).length>180000)return reply({},400);
+   validatePlan(plan,{current:[],target:'all'});
+   const r=await fetch(url+'/rest/v1/ideastage_approved_models?on_conflict=owner_id,signature',{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates'},body:JSON.stringify({owner_id:user.id,signature,plan})});
+   return reply({ok:r.ok},r.ok?200:503);
+  }
   const key=Deno.env.get('IDEASTAGE_OPENAI_API_KEY');
   if(path==='api/chatgpt/status'&&request.method==='GET')return reply({mode:'company',localChatGPT:false,connected:!!key,account:'',model,models:models.map(id=>({id,name:id}))});
   if(!['api/model-plan','api/model-start','api/model-poll','api/model-cancel','api/model-release'].includes(path)||request.method!=='POST')return reply({},404);

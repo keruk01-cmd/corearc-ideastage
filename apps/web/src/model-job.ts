@@ -8,7 +8,7 @@ export async function cancelJob(ticket:string){
  }
  return false;
 }
-export async function pollJob(ticket:string,signal:AbortSignal){
+export async function pollJob(ticket:string,signal:AbortSignal,onState?:(queued:boolean)=>void){
  while(true){
   signal.throwIfAborted();
   await new Promise<void>((resolve,reject)=>{
@@ -17,7 +17,8 @@ export async function pollJob(ticket:string,signal:AbortSignal){
    signal.addEventListener('abort',abort,{once:true});
   });
   let r:Response;try{r=await jobRequest('poll',ticket,signal);}catch{signal.throwIfAborted();continue;}
-  if(r.status===202||r.status===408||r.status===429||r.status>=500)continue;
+  if(r.status===202){const state=await r.json().catch(()=>({}));if(state.state)onState?.(state.state==="queued");continue;}
+  if(r.status===408||r.status===429||r.status>=500)continue;
   return r;
  }
 }

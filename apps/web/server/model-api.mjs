@@ -66,24 +66,22 @@ function subjectGuide(guide,prompt){
 export async function handleAPI(request,env,{fetchImpl=fetch,onProgress=()=>{},ledger,backgroundTicket,referenceGuide=''}={}){
  const url=new URL(request.url);const user=request.headers.get('oai-authenticated-user-id');
  if(!user)return json({error:'로그인이 필요합니다.'},401);
- if(url.pathname==='/api/model-status'&&request.method==='GET')return json({configured:!!env.OPENAI_API_KEY&&!!env.DB,model:env.OPENAI_MODEL||'gpt-6.1-terra',trialLimit:env.CHATGPT_PLAN?null:20});
+ if(url.pathname==='/api/model-status'&&request.method==='GET')return json({configured:!!env.OPENAI_API_KEY&&!!env.DB,model:env.OPENAI_MODEL||'gpt-6.1-terra',trialLimit:null});
  if(url.pathname!=='/api/model-plan'||request.method!=='POST')return json({error:'지원하지 않는 요청입니다.'},404);
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return json({error:'허용되지 않은 요청입니다.'},403);
  if(!env.OPENAI_API_KEY||(!env.DB&&!ledger))return json({error:'AI 서버 연결을 준비 중입니다. 입력은 보존됩니다.'},503);
  let input;try{input=validateInput(await boundedBody(request));}catch{return json({error:'입력 형식 또는 첨부 용량을 확인해 주세요.'},400);}
  let reserved=false;
  try{
-  let slot;
+
   if(ledger){
    const used=await ledger.reserve(input);
-   if(used<0)return json({error:used===-3?'이용 권한이 없습니다.':used===-2?'이미 처리한 요청입니다.':'요청 한도에 도달했거나 다른 요청이 진행 중입니다.'},used===-3?403:used===-2?409:429);
-   slot={used};reserved=true;
+   if(used<0)return json({error:used===-3?'이용 권한이 없습니다.':used===-2?'이미 처리한 요청입니다.':'요청을 접수하지 못했습니다.'},used===-3?403:used===-2?409:429);
+   reserved=true;
   }else{
   const inserted=await env.DB.prepare('INSERT OR IGNORE INTO ai_requests (id,user_id,status,created_at) VALUES (?, ?, ?, ?) RETURNING id').bind(input.requestId,user,'pending',Date.now()).first();if(!inserted)return json({error:'이미 처리한 요청입니다. 결과를 확인한 뒤 다시 요청해 주세요.'},409);
   const budgetId=env.CHATGPT_PLAN?2:1;
-  const initialUsed=Number(env.AI_TRIAL_INITIAL_USED||0);if(!Number.isInteger(initialUsed)||initialUsed<0||initialUsed>20)throw Error('config');
-  await env.DB.prepare('INSERT OR IGNORE INTO ai_budget (id,used) VALUES (?,?)').bind(budgetId,env.CHATGPT_PLAN?0:initialUsed).run();
-  slot=await env.DB.prepare('UPDATE ai_budget SET used=used+1,busy_until=? WHERE id=? '+(env.CHATGPT_PLAN?'':'AND used<20 ')+'AND busy_until<? RETURNING used').bind(Date.now()+610000,budgetId,Date.now()).first();if(!slot){await env.DB.prepare('UPDATE ai_requests SET status=? WHERE id=?').bind('limited',input.requestId).run();return json({error:env.CHATGPT_PLAN?'다른 AI 요청이 진행 중입니다. 완료 후 다시 요청해 주세요.':'초기 20회 한도에 도달했거나 다른 AI 요청이 진행 중입니다.'},429);}reserved=true;}
+  await env.DB.prepare('INSERT INTO ai_budget (id,used) VALUES (?,1) ON CONFLICT(id) DO UPDATE SET used=used+1').bind(budgetId).run();reserved=true;}
   const context={outlineHints:input.outlineHints,framePalettes:input.framePalettes,sketchViews:input.sketchViews,style:stylePreset(input.stylePreset),current:compactCurrent(input.current),target:input.target,selectedHint:input.selectedHint,camera:input.camera};
   const providerStarted=Date.now();let firstTextMs=null;
   const response=await fetchImpl('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,'Content-Type':'application/json'},signal:request.signal,body:JSON.stringify({model:env.OPENAI_MODEL||'gpt-6.1-terra',store:!!backgroundTicket,...(backgroundTicket?{background:true}:{}),instructions:instructions+(input.images.length?'\n'+subjectGuide(referenceGuide,input.prompt):''),input:[{role:'user',content:[{type:'input_text',text:input.prompt+'\nModel context: '+JSON.stringify(context)},...input.images.map(image_url=>({type:'input_image',image_url,detail:'high'}))]}],text:{format:{type:'json_schema',name:'mesh_plan',strict:true,schema:responseSchema}},reasoning:{effort:input.effort},...(env.CHATGPT_PLAN?{stream:true}:{})})});
@@ -92,7 +90,7 @@ export async function handleAPI(request,env,{fetchImpl=fetch,onProgress=()=>{},l
   const parts=(data.output||[]).flatMap(o=>o.content||[]);if(parts.some(p=>p.type==='refusal'))throw Error('refusal');const text=parts.filter(p=>p.type==='output_text').map(p=>p.text).join('');if(text.length>200000)throw Error('provider');
   let plan;try{plan=validatePlan(JSON.parse(text),input);}catch{throw Error("invalid_plan");}const usage={input_tokens:data.usage?.input_tokens||0,output_tokens:data.usage?.output_tokens||0};
   if(ledger)await ledger.finish(input.requestId,'complete',usage);else await env.DB.prepare('UPDATE ai_requests SET status=?,model=?,input_tokens=?,output_tokens=? WHERE id=?').bind('complete',env.OPENAI_MODEL||'gpt-6.1-terra',usage.input_tokens,usage.output_tokens,input.requestId).run();
-  return json({plan,provenance:{provider:'openai',model:env.OPENAI_MODEL||'gpt-6.1-terra',requestId:input.requestId,usage,timing:{providerMs,firstTextMs}},remaining:env.CHATGPT_PLAN?null:20-slot.used});
+  return json({plan,provenance:{provider:'openai',model:env.OPENAI_MODEL||'gpt-6.1-terra',requestId:input.requestId,usage,timing:{providerMs,firstTextMs}},remaining:null});
  }catch(error){try{if(ledger){if(reserved)await ledger.finish(input.requestId,'failed');}else await env.DB.prepare('UPDATE ai_requests SET status=? WHERE id=?').bind('failed',input.requestId).run();}catch{}const issues={timeout:'AI 응답 시간이 초과됐습니다. 사고 단계를 낮추거나 작업을 나눠 주세요.',rate:'AI 요청이 일시적으로 몰렸습니다. 잠시 후 다시 시도해 주세요.',permission:'선택 모델에 대한 API 권한이 없습니다.',output_limit:'형상 계획이 출력 토큰 한도를 넘었습니다. 주요 형상부터 생성하고 세부를 나눠 추가해 주세요.',incomplete:'AI 응답이 완성되기 전에 종료됐습니다.',refusal:'AI가 이번 모델링 요청을 처리하지 않았습니다.',invalid_plan:'생성된 형상 계획이 검증을 통과하지 못했습니다. 부품 단위로 나눠 다시 시도해 주세요.',provider:'AI 제공 서버가 요청을 완료하지 못했습니다.'};const cause=['TimeoutError','AbortError'].includes(error.name)?'timeout':error.message;const message=issues[cause]||(env.CHATGPT_PLAN?(error.message==='quota'?'ChatGPT 사용 한도를 확인해 주세요. 기존 모델과 입력은 유지됩니다.':error.message==='key'?'ChatGPT 연결이 만료되었거나 취소됐습니다. 다시 로그인해 주세요.':'AI 요청을 완료하지 못했습니다. ChatGPT 연결·사용 한도·선택 모델 지원을 확인해 주세요. 기존 모델은 유지됩니다.'):error.message==='quota'?'OpenAI API 크레딧이 부족합니다. API 잔액을 충전한 뒤 다시 요청해 주세요.':error.message==='key'?'OpenAI API 키 인증에 실패했습니다. 서버 키 설정을 확인해 주세요.':'요청 처리 중 연결 또는 저장 오류가 발생했습니다.');return json({error:message,code:issues[cause]?cause:'request_failed',requestId:input.requestId},cause==='timeout'?504:502);}
- finally{if(reserved&&!ledger)await env.DB.prepare('UPDATE ai_budget SET busy_until=0 WHERE id=?').bind(env.CHATGPT_PLAN?2:1).run().catch(()=>{});}
+
 }
