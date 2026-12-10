@@ -5,4 +5,4 @@ export type CameraState = { position: number[]; target: number[]; mode: string; 
 export type SketchView={strokes:Stroke[];camera?:CameraState;aspect?:number;snapshot?:string};
 export type Note = { views?:SketchView[]; stylePreset?:string; text: string; strokes: Stroke[]; camera?: CameraState; aspect?: number; snapshot?: string; updatedAt: string; assets?:import('./media').InputAsset[] };
 export type ViewMode = 'iso' | 'perspective' | 'two-point' | 'surface' | 'top' | 'front';
-export type ViewerHandle = { orient:(direction:number[])=>void; fit: () => void; capture: (compact?:boolean) => string; camera: () => CameraState; restore: (camera: CameraState) => void };
+export type ViewerHandle = { orbit:(dx:number,dy:number)=>void;orient:(direction:number[])=>void; fit: () => void; capture: (compact?:boolean) => string; camera: () => CameraState; restore: (camera: CameraState) => void };

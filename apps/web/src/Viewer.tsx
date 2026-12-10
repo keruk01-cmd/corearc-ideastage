@@ -44,6 +44,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
   const clearMeasurement=()=>{dispose(measurementGroup.current);measurementGroup.current.clear();measurementPoints.current=[];setMeasurement('');state.current?.render();};
   useImperativeHandle(ref, () => ({
     fit: () => state.current?.fit(),
+    orbit:(dx,dy)=>{const s=state.current;if(s){s.controls.rotateLeft(dx*.012);s.controls.rotateUp(dy*.012);s.controls.update();s.render();}},
     orient:(direction:number[])=>{const s=state.current;if(!s)return;const height=s.camera instanceof THREE.OrthographicCamera?(s.camera.top-s.camera.bottom)/s.camera.zoom:2*s.camera.position.distanceTo(s.controls.target)*Math.tan(THREE.MathUtils.degToRad(s.camera.fov)/2);const distance=Math.max(.1,s.camera.position.distanceTo(s.controls.target));s.setMode('surface',false,Math.abs(direction[1])===1&&!direction[0]&&!direction[2]?[0,0,-Math.sign(direction[1])]:[0,1,0]);const camera=s.camera as THREE.OrthographicCamera,aspect=host.current!.clientWidth/host.current!.clientHeight;camera.top=height/2;camera.bottom=-height/2;camera.right=height*aspect/2;camera.left=-camera.right;camera.up.set(0,1,0);const axis=new THREE.Vector3().fromArray(direction).normalize();if(Math.abs(axis.y)>.999)camera.up.set(0,0,-Math.sign(axis.y));camera.position.copy(s.controls.target).addScaledVector(axis,distance);camera.lookAt(s.controls.target);camera.updateProjectionMatrix();s.controls.update();s.render();},
     capture: (compact=false) => { state.current?.render(); return state.current?.renderer.domElement.toDataURL(compact?'image/jpeg':'image/png',.75) || ''; },
     camera: () => { const s = state.current!; return { position: s.camera.position.toArray(), target: s.controls.target.toArray(), mode: s.mode, fov:s.camera instanceof THREE.PerspectiveCamera?s.camera.fov:undefined, zoom: s.camera.zoom, up:s.camera.up.toArray(), orthoHeight:s.camera instanceof THREE.OrthographicCamera?s.camera.top-s.camera.bottom:undefined }; },
@@ -93,11 +94,13 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
         const view=s.mode==='two-point'?twoPointCamera(s.camera,s.controls.target):s.camera;
         if(s.outline){s.outline.lines.visible=propsRef.current.edges;if(s.outline.lines.visible)s.outline.update(view);}
         renderer.render(scene,view);
+        const m=view.matrixWorldInverse.elements;
+        element.closest<HTMLElement>('.canvas-app')?.style.setProperty('--cube-transform','matrix3d('+[m[0],-m[1],m[2],0,-m[4],m[5],-m[6],0,m[8],-m[9],m[10],0,0,0,0,1].join(',')+')');
       },
       fit: () => {
-        const framing=s.bounds.clone();if(s.model&&s.human.visible)framing.expandByObject(s.human);
+        const framing=s.bounds.clone();
         const center = framing.getCenter(new THREE.Vector3());
-        const size = framing.getSize(new THREE.Vector3()); const radius = Math.max(size.length()*.5,1);
+        const size = framing.getSize(new THREE.Vector3()); const radius = Math.max(size.length()*.5,.0005);
         const mode = s.mode;
         const direction = mode==='surface'?s.camera.position.clone().sub(s.controls.target):mode==='two-point'?new THREE.Vector3(1,0,1):mode === 'top' ? new THREE.Vector3(0,1,.0001) : mode === 'front' ? new THREE.Vector3(0,.0001,1) : new THREE.Vector3(1,.8,1);
         const aspect = Math.max(element.clientWidth / Math.max(element.clientHeight,1),.2);
@@ -116,7 +119,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
         s.camera.position.copy(pos); s.camera.up.fromArray(up);
         s.controls=new OrbitControls(s.camera,renderer.domElement); s.controls.target.copy(target);
         s.controls.mouseButtons.LEFT=null;s.controls.mouseButtons.MIDDLE=THREE.MOUSE.PAN;s.controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
-        s.controls.enableRotate=true; s.controls.enabled=!propsRef.current.locked;
+        s.controls.touches.TWO=THREE.TOUCH.DOLLY_ROTATE;s.controls.enableRotate=true; s.controls.enabled=!propsRef.current.locked;
         if(mode==='two-point'){s.controls.minPolarAngle=.05;s.controls.maxPolarAngle=Math.PI-.05;}
         s.controls.minDistance=.001;s.controls.maxDistance=Math.max(12000,s.bounds.getSize(new THREE.Vector3()).length()*500);s.controls.minZoom=.001;s.controls.maxZoom=1000;
         s.controls.addEventListener('change',s.render); if(fit) s.fit();
@@ -136,7 +139,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewer(props, ref) {
       const hit=ray.intersectObject(s.model,true).find(h=>h.object instanceof THREE.Mesh);
       if(hit){
         let object:THREE.Object3D=hit.object;while(object.parent&&!object.userData.object_id)object=object.parent;
-        const bounds=new THREE.Box3().setFromObject(object),center=bounds.getCenter(new THREE.Vector3()),radius=Math.max(bounds.getSize(new THREE.Vector3()).length()/2,.01),aspect=Math.max(rect.width/rect.height,.2);
+        const bounds=new THREE.Box3().setFromObject(object),center=bounds.getCenter(new THREE.Vector3()),radius=Math.max(bounds.getSize(new THREE.Vector3()).length()/2,.0005),aspect=Math.max(rect.width/rect.height,.2);
         const direction=s.camera.position.clone().sub(s.controls.target).normalize();
         if(s.camera instanceof THREE.PerspectiveCamera){const half=THREE.MathUtils.degToRad(s.camera.fov)/2,angle=Math.min(half,Math.atan(Math.tan(half)*aspect));s.camera.position.copy(center).addScaledVector(direction,radius/Math.sin(angle)*1.15);}
         else{const distance=s.camera.position.distanceTo(s.controls.target),half=radius*1.15*Math.max(1,1/aspect);s.camera.position.copy(center).addScaledVector(direction,distance);s.camera.top=half;s.camera.bottom=-half;s.camera.left=-half*aspect;s.camera.right=half*aspect;}

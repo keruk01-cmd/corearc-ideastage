@@ -68,8 +68,8 @@ function loftGeometry(sections){
 export function compileObject(o){
   validateRecipe(o);let g;const [x,y,z]=o.size;
   if(o.kind==='box')g=new T.BoxGeometry(x,y,z);
-  if(o.kind==='sphere')g=new T.SphereGeometry(.5,32,16).scale(x,y,z);
-  if(o.kind==='cylinder'||o.kind==='cone')g=new T.CylinderGeometry(o.kind==='cone'?0:.5,.5,y,32).scale(x,1,z);
+  if(o.kind==='sphere')g=new T.SphereGeometry(.5,64,32).scale(x,y,z);
+  if(o.kind==='cylinder'||o.kind==='cone')g=new T.CylinderGeometry(o.kind==='cone'?0:.5,.5,y,80).scale(x,1,z);
   if(o.kind==='extrude')g=loftGeometry([{height:0,points:o.profile},{height:y,points:o.profile}]);
   if(o.kind==='panelLine'){const points=panelOutline(o);g=loftGeometry([{height:0,points},{height:y,points}]);}
   if(o.kind==='loft')g=loftGeometry(o.sections);

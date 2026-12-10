@@ -20,7 +20,7 @@ export default function VersionHistory({versions,selected,onChoose}:{versions:Mo
    {children.map(v=><button className="secondary wide" key={v.id} onClick={()=>onChoose(v.id)}><Redo2 size={18}/>{children.length>1?'분기 열기':'다음 버전'} · {labels.get(v.id)}</button>)}
   </div>}
   {[...ordered].reverse().map(v=><button className="library-row" key={v.id} aria-current={v.id===selected?'true':undefined} aria-label={`${labels.get(v.id)} · ${v.title}`} onClick={()=>onChoose(v.id)}>
-   <History size={18}/><span>{labels.get(v.id)} · {v.title}<small>{v.parent?`${labels.get(v.parent)||'이전 버전 없음'}에서 이어짐`:'첫 버전'} · {new Date(v.createdAt).toLocaleString('ko-KR')}</small>{v.intent.text&&<small>{v.intent.text}</small>}</span>{selected===v.id&&<Check size={16}/>}
+   <History size={18}/><span>{labels.get(v.id)} · {v.title}<small>{v.parent?`${labels.get(v.parent)||'이전 버전 없음'}에서 이어짐`:'첫 버전'} · {new Date(v.createdAt).toLocaleString('ko-KR')}</small>{v.summary&&<small>{v.summary}</small>}{v.intent.text&&<small>{v.intent.text}</small>}</span>{selected===v.id&&<Check size={16}/>}
   </button>)}
  </>;
 }

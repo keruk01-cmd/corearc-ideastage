@@ -60,3 +60,5 @@
 .view-panel .view-trigger{width:42px;justify-content:center}.sv-field{width:100%;height:auto;aspect-ratio:1}
 .project-row h2 button{font:inherit;text-align:left}.project-row h2 button:before{content:'▾ ';}.project-row h2 button[aria-expanded=false]:before{content:'▸ '}
 .scan-option{display:flex;flex-wrap:wrap;gap:8px;font-size:12px}.scan-option input[type=number]{width:80px}
+
+.chat-dock{bottom:max(10px,env(safe-area-inset-bottom),calc(var(--keyboard-inset,0px) + 8px))}.draft-entry{width:100%;text-align:left;padding:6px}.full-viewport canvas,.live-markup,.input-sketch,.cube-stage{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

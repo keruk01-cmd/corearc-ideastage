@@ -29,7 +29,7 @@ test('CAD views, material spectrum and shared wire setting',async({page,context}
  await page.getByLabel('AI 요청').fill('테스트 모델');await page.getByLabel('AI 요청').press('Enter');await accept(page);
  await page.getByRole('button',{name:'카메라',exact:true}).click();
  await page.getByLabel('와이어프레임').check();
- await page.getByRole('button',{name:'Top',exact:true}).click();
+ await page.getByRole('button',{name:'Top 면',exact:true}).click();
  await page.getByRole('button',{name:'태양',exact:true}).click();await expect(page.getByLabel('와이어프레임')).toHaveCount(0);await page.getByRole('slider',{name:'그림자 부드러움'}).press('End');
  await page.getByRole('button',{name:'재질',exact:true}).click();await page.getByLabel('건축 재질').selectOption('brick');
  await page.getByRole('slider',{name:'색상 각도'}).press('Home');await page.getByRole('slider',{name:'채도',exact:true}).press('End');await page.getByRole('slider',{name:'밝기',exact:true}).press('End');
@@ -50,7 +50,7 @@ test('right orbit and wheel zoom remain available after a cube top view',async({
  await authenticatedFixture(context);await fixtureAPI(page);await ready(page);
  await page.getByLabel('AI 요청').fill('탐색 시험');await page.getByLabel('AI 요청').press('Enter');await accept(page);
  const panel=page.getByRole('button',{name:'카메라',exact:true});
- await panel.click();await page.getByRole('button',{name:'Top',exact:true}).click();await panel.click();
+ await panel.click();await page.getByRole('button',{name:'Top 면',exact:true}).click();await panel.click();
  const snapshot=async()=>{await page.getByRole('button',{name:'스케치 그리기'}).click();await page.waitForTimeout(850);const camera=await savedCamera(page);await page.getByRole('button',{name:'요청에 추가'}).click();return camera;};
  const before=await snapshot();await page.mouse.move(580,410);await page.mouse.down({button:'right'});await page.mouse.move(700,500,{steps:8});await page.mouse.up({button:'right'});await page.mouse.wheel(0,270);await page.waitForTimeout(150);
  const after=await snapshot();expect(after.position).not.toEqual(before.position);expect(after.zoom).toBeLessThan(before.zoom);
