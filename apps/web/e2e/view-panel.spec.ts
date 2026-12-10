@@ -55,3 +55,10 @@ test('right orbit and wheel zoom remain available after a cube top view',async({
  const before=await snapshot();await page.mouse.move(580,410);await page.mouse.down({button:'right'});await page.mouse.move(700,500,{steps:8});await page.mouse.up({button:'right'});await page.mouse.wheel(0,270);await page.waitForTimeout(150);
  const after=await snapshot();expect(after.position).not.toEqual(before.position);expect(after.zoom).toBeLessThan(before.zoom);
 });
+
+test('recovers once from output limit with original input',async({page,context})=>{
+ await authenticatedFixture(context);const calls:any[]=[];await fixtureAPI(page,calls);
+ await page.route('**/api/model-plan',route=>route.fulfill({status:502,json:{code:'output_limit',error:'output limit'}}),{times:1});
+ await ready(page);await page.getByLabel('AI 요청').fill('복구 시험');await page.getByLabel('AI 요청').press('Enter');
+ await accept(page);expect(calls).toHaveLength(1);expect(calls[0].effort).toBe('low');expect(calls[0].prompt).toBe('복구 시험');
+});

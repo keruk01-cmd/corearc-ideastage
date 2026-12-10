@@ -62,3 +62,5 @@
 .scan-option{display:flex;flex-wrap:wrap;gap:8px;font-size:12px}.scan-option input[type=number]{width:80px}
 
 .chat-dock{bottom:max(10px,env(safe-area-inset-bottom),calc(var(--keyboard-inset,0px) + 8px))}.draft-entry{width:100%;text-align:left;padding:6px}.full-viewport canvas,.live-markup,.input-sketch,.cube-stage{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+.dock-attachments .sketch-thumbnail img{width:96px;height:60px;object-fit:contain;display:block}.sketch-thumbnail button:first-child{height:auto}.cube-face{-webkit-backface-visibility:hidden}

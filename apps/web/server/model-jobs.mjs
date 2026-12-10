@@ -27,5 +27,5 @@ export async function jobAction(action,token,user,secret,key,finish,provider=fet
   const usage={input_tokens:data.usage?.input_tokens||0,output_tokens:data.usage?.output_tokens||0};
   await finish(p.id,'complete',usage,p.model);
   return {status:200,data:{plan,provenance:{provider:'openai',model:p.model,requestId:p.id,usage,timing:{providerMs:Math.max(0,Date.now()-p.iat*1000)}}}};
- }catch(e){await finish(p.id,'failed',{},p.model);await call('','DELETE');return {status:422,data:{error:e.message}};}
+ }catch(e){await finish(p.id,'failed',{},p.model);await call('','DELETE');return {status:422,data:{error:e.message,code:data.incomplete_details?.reason==='max_output_tokens'?'output_limit':'invalid_result'}};}
 }
