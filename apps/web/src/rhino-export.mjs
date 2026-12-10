@@ -18,7 +18,7 @@ export function rhino8Bytes(r,meshes){
      try{
       const rgb=parseInt(f.color.slice(1),16);
       material.name=f.label;material.diffuseColor={r:rgb>>16,g:(rgb>>8)&255,b:rgb&255,a:255};
-      material.transparency=1-f.opacity;material.shine=(1-f.roughness)*128;material.reflectivity=f.metalness;
+      material.indexOfRefraction=f.ior??1.5;material.transparency=1-f.opacity;material.shine=(1-f.roughness)*128;material.reflectivity=f.metalness;
       attributes.materialIndex=doc.materials().count;doc.materials().add(material);
       attributes.materialSource=r.ObjectMaterialSource.MaterialFromObject;
      }finally{material.delete();}

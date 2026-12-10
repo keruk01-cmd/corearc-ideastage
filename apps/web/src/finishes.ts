@@ -6,6 +6,6 @@
  metal: {label:'금속',color:'#aeb3b8',roughness:.32,metalness:.65,opacity:1},
  glass: {label:'유리',color:'#adcbd2',roughness:.14,metalness:.08,opacity:.44}
 } as const;
-export type Finish={kind:keyof typeof finishes;color:string};
+export type Finish={kind:keyof typeof finishes;color:string;opacity?:number;roughness?:number;ior?:number};
 export type Finishes=Record<string,Finish>;
 export const defaultFinish:Finish={kind:'plaster',color:finishes.plaster.color};

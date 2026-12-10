@@ -1,4 +1,4 @@
-import {studioFetch} from './hosted';
+import {hosted,studioFetch,workspaceKey} from './hosted';
 import {createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 export type ChatGPTStatus={mode?:'company';localDevelopment?:boolean;localChatGPT:boolean;connected:boolean;account:string;model:string;models:{id:string;name:string}[]};
@@ -22,7 +22,7 @@ export default function SessionGate({children}:{children:ReactNode}){
  useEffect(()=>{const timer=setInterval(()=>void refresh(),waiting?1500:10000);return()=>clearInterval(timer);},[waiting,refresh]);
  const connected=phase==='ready'&&status?.connected===true;
  const showWorkspace=entered&&(connected||status?.mode==='company'||phase==='error'||phase==='unavailable');
- const selectModel=async(model:string)=>{const r=await studioFetch('/api/chatgpt/model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('model');const next=await r.json();if(!next.connected||next.model!==model)throw Error('model');setStatus(next);};
+ const selectModel=async(model:string)=>{if(hosted&&status?.models.some(item=>item.id===model)){localStorage.setItem(workspaceKey('ideastage-model'),model);setStatus({...status,model});return;}const r=await studioFetch('/api/chatgpt/model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('model');const next=await r.json();if(!next.connected||next.model!==model)throw Error('model');setStatus(next);};
  return <SessionContext.Provider value={{status,refresh,selectModel}}>
   {entered&&<div hidden={!showWorkspace} inert={!showWorkspace}>{children}</div>}
   {!showWorkspace&&<main className="login-screen"><section className="login-card glass" aria-label="로그인">

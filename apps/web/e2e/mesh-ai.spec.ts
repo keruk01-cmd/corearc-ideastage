@@ -13,3 +13,24 @@ test('provider failure preserves draft and attachment without replacement geomet
 test('camera denial retains media input and video is sent as reference frames',async({page})=>{
  await page.addInitScript(()=>{Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('Denied','NotAllowedError');}});});await ready(page);await command(page,'요청');await page.getByRole('button',{name:'직접 촬영',exact:true}).click();await expect(page.getByRole('alert')).toContainText('카메라를 사용할 수 없습니다');await page.getByRole('button',{name:'오류 닫기'}).click();let images=0;await page.route('**/api/model-plan',async r=>{images=r.request().postDataJSON().images.length;await r.fulfill({json:{plan:{status:'unsupported',summary:'테스트 영상 수신',questions:[],objects:[],edits:[]},provenance:{provider:'fake_fixture'}}});});await page.getByLabel('사진·영상 첨부',{exact:true}).setInputFiles('e2e/fixtures/model.webm');await expect(page.locator('.attachment')).toContainText('model.webm');await page.getByLabel('AI 요청').fill('영상 참고');await page.getByRole('button',{name:'보내기',exact:true}).click();await expect(page.getByRole('alert')).toContainText('테스트 영상 수신');expect(images).toBeGreaterThan(0);
 });
+
+test('video reference persists after reload and follows its model revision',async({page})=>{
+ const inputs:any[]=[];
+ await fixtureAPI(page,inputs);
+ await ready(page);
+ await page.getByLabel('사진·영상 첨부',{exact:true}).setInputFiles('e2e/fixtures/model.webm');
+ await expect(page.locator('.attachment')).toContainText('model.webm');
+ await page.getByLabel('AI 요청').fill('영상 참고');
+ await page.getByLabel('AI 요청').press('Enter');
+ await accept(page);
+ await page.reload();
+ await expect(page.locator('.viewer canvas')).toBeVisible();
+ await page.getByLabel('AI 요청').fill('같은 영상으로 정교화');
+ await page.getByLabel('AI 요청').press('Enter');
+ await accept(page);
+ expect(inputs[0].images.length).toBeGreaterThan(0);
+ expect(new Set(inputs[1].images)).toEqual(new Set(inputs[0].images));
+ const saved=await versions(page);
+ expect(saved.find(v=>v.parent)?.assets).toHaveLength(0);
+ expect(saved.find(v=>!v.parent)?.assets[0].blob).toBeUndefined();
+});

@@ -1,8 +1,9 @@
 import {handleAPI} from './model-api.mjs';
 
 const SITE='https://corearc.kr';
-const model='gpt-6.2-astra';
-const cors={'Access-Control-Allow-Origin':SITE,'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-ideastage-chat','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Cache-Control':'no-store','Vary':'Origin'};
+import referenceGuide from './media-modeling.md';
+const models=['gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-terra','gpt-6.1-sol'];
+const cors={'Access-Control-Allow-Origin':SITE,'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-ideastage-chat,x-ideastage-model','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Cache-Control':'no-store','Vary':'Origin'};
 const reply=(data,status=200)=>Response.json(data,{status,headers:cors});
 Deno.serve(async request=>{
  if(request.headers.get('Origin')!==SITE)return reply({error:'허용되지 않은 출처입니다.'},403);
@@ -23,8 +24,10 @@ Deno.serve(async request=>{
    const data=await r.text();return data?JSON.parse(data):null;
   };
   const path=new URL(request.url).pathname.split('/ideastage/').pop();
+  const model=request.headers.get('x-ideastage-model')||models[0];
+  if(!models.includes(model))return reply({error:'지원하지 않는 모델입니다.'},400);
   const key=Deno.env.get('IDEASTAGE_OPENAI_API_KEY');
-  if(path==='api/chatgpt/status'&&request.method==='GET')return reply({mode:'company',localChatGPT:false,connected:!!key,account:'',model,models:[{id:model,name:model}]});
+  if(path==='api/chatgpt/status'&&request.method==='GET')return reply({mode:'company',localChatGPT:false,connected:!!key,account:'',model,models:models.map(id=>({id,name:id}))});
   if(path!=='api/model-plan'||request.method!=='POST')return reply({},404);
   const chat=request.headers.get('x-ideastage-chat')||'create';
   if(!/^[a-zA-Z0-9:_-]{1,100}$/.test(chat))return reply({error:'대화 ID가 올바르지 않습니다.'},400);
@@ -33,7 +36,7 @@ Deno.serve(async request=>{
    finish:(id,status,usage)=>db('ideastage_chat_inputs?id=eq.'+encodeURIComponent(id)+'&user_id=eq.'+encodeURIComponent(user.id),'PATCH',{status,model,...usage})
   };
   const internal=new Request(SITE+'/api/model-plan',{method:'POST',headers:{origin:SITE,'content-type':request.headers.get('content-type')||'', 'oai-authenticated-user-id':user.id},body:request.body,duplex:'half'});
-  const result=await handleAPI(internal,{OPENAI_API_KEY:key,OPENAI_MODEL:model},{ledger});
+  const result=await handleAPI(internal,{OPENAI_API_KEY:key,OPENAI_MODEL:model},{ledger,referenceGuide});
   return new Response(result.body,{status:result.status,headers:{...cors,'Content-Type':'application/json'}});
  }catch{return reply({error:'서버 연결을 확인해 주세요.'},503);}
 });

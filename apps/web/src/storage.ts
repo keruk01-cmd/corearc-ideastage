@@ -7,7 +7,18 @@ export async function writeNote(id:string,note:Note){const db=await database();r
 
 import type {ModelVersion} from './design';
 async function designs():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const req=indexedDB.open(workspaceKey('ideation-designs-v1'),1);req.onupgradeneeded=()=>req.result.createObjectStore('versions',{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-export async function listVersions():Promise<ModelVersion[]>{const db=await designs();return new Promise((resolve,reject)=>{const tx=db.transaction('versions','readonly');const request=tx.objectStore('versions').getAll();request.onsuccess=()=>resolve(request.result);tx.onerror=()=>reject(tx.error);tx.oncomplete=()=>db.close();});}
+export function versionSummary(v:ModelVersion):ModelVersion {
+ return {...v,assets:undefined,intent:{...v.intent,assets:undefined,views:undefined,snapshot:undefined}};
+}
+export async function referenceFrames(id:string):Promise<string[]> {
+ const db=await designs();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('versions'),req=tx.objectStore('versions').get(id);
+  req.onsuccess=()=>resolve((req.result as ModelVersion|undefined)?.assets?.flatMap(a=>a.frames)||[]);
+  req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();
+ });
+}
+export async function listVersions():Promise<ModelVersion[]>{const db=await designs();return new Promise((resolve,reject)=>{const tx=db.transaction('versions','readonly');const rows:ModelVersion[]=[];const request=tx.objectStore('versions').openCursor();request.onsuccess=()=>{const cursor=request.result;if(cursor){rows.push(versionSummary(cursor.value));cursor.continue();}else resolve(rows);};tx.onerror=()=>reject(tx.error);tx.oncomplete=()=>db.close();});}
 export async function publishVersion(version:ModelVersion){const db=await designs();return new Promise<void>((resolve,reject)=>{const tx=db.transaction('versions','readwrite');tx.objectStore('versions').add(version);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=tx.onabort=()=>{db.close();reject(tx.error);};});}
 
 export async function listChatDrafts(){

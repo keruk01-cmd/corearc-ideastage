@@ -10,6 +10,7 @@ import {handleAPI} from '../server/model-api.mjs';
 import {localDatabase} from '../server/local-runtime.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
+const referenceGuide=fs.readFileSync(new URL('../server/media-modeling.md',import.meta.url),'utf8');
 const root = path.join(web, 'dist/client');
 if (!fs.existsSync(path.join(root, 'index.html'))) throw Error('먼저 npm run build를 실행해 주세요.');
 const local = path.resolve(web, '../../.local/chatgpt-demo');
@@ -55,7 +56,7 @@ const server = http.createServer(async (req, res) => {
       const request = new Request(url, {method: req.method, headers, ...(req.method !== 'GET' && req.method !== 'HEAD' ? {body: req, duplex: 'half'} : {})});
       const streaming=url.pathname==='/api/model-plan'&&req.headers.accept?.includes('application/x-ndjson');
       if(streaming){res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.write(JSON.stringify({type:'progress',phase:'planning',characters:0})+'\n');}
-      const response = await handleAPI(request, {DB, OPENAI_API_KEY: auth.accessToken(), OPENAI_MODEL: auth.model, CHATGPT_PLAN: true},{onProgress:streaming?(progress)=>{if(!res.destroyed)res.write(JSON.stringify({type:'progress',...progress})+'\n');}:undefined});
+      const response = await handleAPI(request, {DB, OPENAI_API_KEY: auth.accessToken(), OPENAI_MODEL: auth.model, CHATGPT_PLAN: true},{referenceGuide,onProgress:streaming?(progress)=>{if(!res.destroyed)res.write(JSON.stringify({type:'progress',...progress})+'\n');}:undefined});
       if(streaming){res.end(JSON.stringify({type:'result',status:response.status,data:await response.json()})+'\n');return;}
       res.writeHead(response.status, Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
     }

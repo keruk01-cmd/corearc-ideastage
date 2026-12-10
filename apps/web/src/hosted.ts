@@ -17,5 +17,6 @@ export async function studioFetch(path:string, init:RequestInit={}){
  const headers=new Headers(init.headers);
  headers.set('Authorization','Bearer '+data.session.access_token);
  headers.set('apikey',anon);
+ if(owner){const model=localStorage.getItem(workspaceKey('ideastage-model'));if(model)headers.set('x-ideastage-model',model);}
  return fetch(url+'/functions/v1/ideastage'+path,{...init,headers});
 }

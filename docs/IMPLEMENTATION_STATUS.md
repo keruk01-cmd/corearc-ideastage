@@ -248,3 +248,9 @@ SaaS 격리·동시 편집·기기 간 백업을 보장하지 않는다. CLI 강
 설계 결정은 [ADR 001](ADR/001-phase00-geometry.md)·[ADR 002](ADR/002-ipad-delivery.md),
 비용 전제는 [비용 검토](COSTS.md)를 참고한다. 원본 [개발 명세](DEVELOPMENT_SPEC.md)는
 목표 요구사항이며 그 안의 모든 기능이 현재 구현됐다는 뜻은 아니다.
+
+## 2026-12-10 hosted visual references and controls
+
+Hosted build 20261210065050657-15d354 and the Supabase ideastage function were deployed. The company catalog offers four verified model IDs. New media retains compressed reference frames in device-local version history. Revision requests follow their parent chain and send up to 12 frames. Multi-view markups retain strokes and camera settings. The visual modeling guide is sent with image requests and the compiler supports raised panel-line geometry. Finish controls include opacity, roughness and IOR.
+
+Validation included TypeScript and Vite builds, 49 unit tests, four Chromium fixture workflows on the built client including video revision after reload, and the public version endpoint. The Vite development server encountered a Rhino public-module import issue during the export workflow. The same workflow passed on the built client. Physical iPad interaction, signed-in production inference and geometric accuracy against the user's product video were not measured.

@@ -1,4 +1,4 @@
-import {MeshStandardMaterial} from 'three';
+import {MeshPhysicalMaterial} from 'three';
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function prepareSurface(mesh,index,wire=false){
@@ -6,7 +6,7 @@ export function prepareSurface(mesh,index,wire=false){
  mesh.geometry=toCreasedNormals(original,Math.PI/4);
  if(mesh.geometry!==original)original.dispose();
  (Array.isArray(mesh.material)?mesh.material:[mesh.material]).forEach(material=>material.dispose());
- mesh.material=new MeshStandardMaterial({color:'#e4e8dd',roughness:.86,metalness:0,wireframe:wire,
+ mesh.material=new MeshPhysicalMaterial({color:'#e4e8dd',roughness:.86,metalness:0,wireframe:wire,
   // Stable depth tie-break for coplanar faces; does not move or modify saved geometry.
   polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:index+1});
 }

@@ -21,9 +21,27 @@ export function polygon(points) {
   return area>0?points:[...points].reverse();
 }
 
+function panelOutline(o){
+ const points=o.profile;
+ if(!Array.isArray(points)||points.length<2||points.length>32||!points.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>finite(v))))fail('패널라인 경로는 2–32개의 점이 필요합니다.');
+ const left=[],right=[],normals=[];
+ for(let i=1;i<points.length;i++){
+  const dx=points[i][0]-points[i-1][0],dz=points[i][1]-points[i-1][1],len=Math.hypot(dx,dz);
+  if(len<1e-6)fail('패널라인에 중복점이 있습니다.');
+  normals.push(new T.Vector2(-dz/len,dx/len));
+ }
+ points.forEach(([x,z],i)=>{
+  const a=normals[Math.max(0,i-1)],b=normals[Math.min(i,normals.length-1)],n=a.clone().add(b).normalize();
+  if(n.dot(b)<.2)fail('패널라인 꺾임이 너무 급합니다.');
+  n.multiplyScalar(o.size[0]/(2*n.dot(b)));left.push([x+n.x,z+n.y]);right.push([x-n.x,z-n.y]);
+ });
+ return polygon(left.concat(right.reverse()));
+}
+
 export function validateRecipe(o) {
   if(!o||typeof o.id!=='string'||!/^[-\w]{1,80}$/.test(o.id)||typeof o.name!=='string'||o.name.length>120||!vector(o.position)||!vector(o.rotation,-360,360)||!vector(o.size,.001,200))fail('유효하지 않은 3D 객체입니다.');
-  if(!['box','cylinder','cone','sphere','extrude','lathe','loft'].includes(o.kind))fail('지원하지 않는 3D 형상입니다.');
+  if(!['box','cylinder','cone','sphere','extrude','lathe','loft','panelLine'].includes(o.kind))fail('지원하지 않는 3D 형상입니다.');
+  if(o.kind==='panelLine')panelOutline(o);
   if(o.kind==='extrude')polygon(o.profile);
   if(o.kind==='lathe'){
     if(!Array.isArray(o.profile)||o.profile.length<3||o.profile.length>64||!o.profile.every(p=>Array.isArray(p)&&p.length===2&&finite(p[0],0,200)&&finite(p[1],-200,200))||o.profile[0][0]!==0||o.profile.at(-1)[0]!==0)fail('회전체 윤곽은 회전축에서 시작하고 끝나야 합니다.');
@@ -53,6 +71,7 @@ export function compileObject(o){
   if(o.kind==='sphere')g=new T.SphereGeometry(.5,32,16).scale(x,y,z);
   if(o.kind==='cylinder'||o.kind==='cone')g=new T.CylinderGeometry(o.kind==='cone'?0:.5,.5,y,32).scale(x,1,z);
   if(o.kind==='extrude')g=loftGeometry([{height:0,points:o.profile},{height:y,points:o.profile}]);
+  if(o.kind==='panelLine'){const points=panelOutline(o);g=loftGeometry([{height:0,points},{height:y,points}]);}
   if(o.kind==='loft')g=loftGeometry(o.sections);
   if(o.kind==='lathe')g=new T.LatheGeometry(o.profile.map(p=>new T.Vector2(...p)),48);
   const q=new T.Quaternion().setFromEuler(new T.Euler(...o.rotation.map(T.MathUtils.degToRad),'XYZ'));
