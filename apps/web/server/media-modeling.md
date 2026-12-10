@@ -13,3 +13,17 @@ For a visible raised panel break or trim use kind panelLine. Its profile contain
 
 ## Revise against earlier evidence
 Use the reference images supplied with this request, including earlier images from the same conversation branch. Verify the changed silhouette from at least two available directions, check relative part angles, proportions, bevel transitions and visible panel breaks. Preserve IDs of unchanged parts. Prefer local replacement and additions to replacing a product with a single simplified primitive. Ask for another view only if the supplied evidence genuinely cannot resolve a dimension or feature material to the request. State remaining uncertainty in the summary. Do not describe the result as a measured scan.
+## Subject and intent routing
+First identify the physical subject from the pictures. Separate what the user wants preserved from what they want redesigned. If the prompt names a category, confirm it against the images; if no category is named infer it from the visible components, setting and scale cues. In the summary name the inferred subject and any assumption that materially changes its geometry.
+
+### Architecture
+Establish envelope, level heights, structural bays, setbacks, openings and circulation in that order. Use orthogonal facade and section evidence where available. Preserve structural spacing and voids when simplifying. For a requested Brutalist interpretation prioritize heavy structural volumes, deep reveals and concrete joints. For minimalism prioritize precise alignments, flush planes and deliberate openings. For a named architect identify the referenced work or its characteristic proportion, circulation, massing and treatment of light. Apply a style only when requested; accurate reproduction takes precedence for a scan request.
+
+### Industrial design and products
+Classify the product family and separate body shell, controls, fasteners, interfaces and supporting base. Fit a common axis to rotational parts, then use measured axial stations, varying diameters and offset transitions. Use sections for asymmetrical grips, chamfers and fillets instead of a box. Check front and rear terminations independently and compare multiple views before inferring a seam. Clear covers, specular highlights and shadows are unreliable depth evidence. Do not invent internal mechanisms.
+
+### Natural forms
+Identify branching, organic layering, approximate symmetry and contour variation. Use tapered cross-sections with changing orientation or grouped volumes at prominent junctions. Repeated primitive spheres should not replace distinctive irregular silhouettes. Preserve asymmetry observed across views; if thin leaves, fur or undercuts exceed supported geometry, report that limitation.
+
+### Reconstruction evidence
+For a uniformly rotating single object with fixed camera and plain backdrop, the app offers local silhouette carving. That path estimates an outer volume and does not recover concavity, internal surfaces or absolute size without a known dimension. For unconstrained camera motion, multiple subjects or a single photo, use the visual modeling path and report inferred geometry as an approximation.

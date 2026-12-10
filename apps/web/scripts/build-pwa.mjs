@@ -13,6 +13,14 @@ if(prefix){
  const samples=path.join(root,'samples.json');
  await fs.writeFile(samples,(await fs.readFile(samples,'utf8')).replaceAll('"/samples/','"'+prefix+'/samples/'));
 }
+const manifestPath=path.join(root,'manifest.webmanifest'),manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'));
+let iconHtml=await fs.readFile(path.join(root,'index.html'),'utf8');
+for(const name of new Set([...manifest.icons.map(icon=>path.basename(icon.src)),'apple-touch-icon.png'])){
+ const bytes=await fs.readFile(path.join(root,'icons',name)),hash=crypto.createHash('sha256').update(bytes).digest('hex').slice(0,10);
+ const versioned=name.replace('.png','-'+hash+'.png');await fs.writeFile(path.join(root,'icons',versioned),bytes);
+ iconHtml=iconHtml.replace('/icons/'+name,'/icons/'+versioned);for(const icon of manifest.icons)if(icon.src.endsWith('/'+name))icon.src=icon.src.replace(name,versioned);
+}
+await fs.writeFile(path.join(root,'index.html'),iconHtml);await fs.writeFile(manifestPath,JSON.stringify(manifest));
 const entries=[];
 async function walk(dir){for(const item of await fs.readdir(dir,{withFileTypes:true})){const file=path.join(dir,item.name);if(item.isDirectory())await walk(file);else if(!['sw.js','version.json'].includes(item.name)){const bytes=await fs.readFile(file);entries.push({url:prefix+'/'+path.relative(root,file).replaceAll('\\','/'),hash:crypto.createHash('sha256').update(bytes).digest('hex')});}}}
 await walk(root);

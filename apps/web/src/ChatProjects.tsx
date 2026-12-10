@@ -1,7 +1,7 @@
 ﻿import {useRef,useState,type DragEvent,type PointerEvent as RowEvent} from 'react';
 import {workspaceKey} from './hosted';
 type Chat={key:string;id:string;title:string;active:boolean};
-type Meta={removed?:string[];projects:{id:string;name:string}[];names:Record<string,string>;groups:Record<string,string>;order:string[]};
+type Meta={closed?:string[];removed?:string[];projects:{id:string;name:string}[];names:Record<string,string>;groups:Record<string,string>;order:string[]};
 const empty:Meta={projects:[],names:{},groups:{},order:[]};
 const storage=()=>workspaceKey('ideastage-chat-projects');
 export default function ChatProjects({chats,disabled,choose}:{chats:Chat[];disabled:boolean;choose:(id:string)=>void}){
@@ -12,7 +12,7 @@ export default function ChatProjects({chats,disabled,choose}:{chats:Chat[];disab
   if(key===before)return;
   const order=sorted.map(c=>c.key).filter(id=>id!==key);
   order.splice(before?order.indexOf(before):order.length,0,key);
-  save({...meta,order,groups:{...meta.groups,[key]:group}});
+  save({...meta,closed:meta.closed?.filter(id=>id!==group),order,groups:{...meta.groups,[key]:!group&&before?(meta.groups[key]||''):group}});
  }
  function drop(e:DragEvent,group:string,before?:string){
   const chat=e.dataTransfer.getData('ideastage-chat'),project=e.dataTransfer.getData('ideastage-project');
@@ -30,8 +30,8 @@ export default function ChatProjects({chats,disabled,choose}:{chats:Chat[];disab
  function rename(value:string){return window.prompt('이름',value)?.trim().slice(0,100);}
  return <section className="recent-chats" aria-label="최근 채팅"><button disabled={disabled} onClick={()=>{const name=rename('새 프로젝트');if(name)save({...meta,projects:[...meta.projects,{id:crypto.randomUUID(),name}]});}}>＋ 프로젝트</button>
  {[...meta.projects,{id:'',name:'최근 채팅'}].map(p=><div key={p.id} data-group={p.id} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,p.id)}>
- <div className="project-row" {...swipe(p.id)} draggable={!!p.id&&!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-project',p.id)}><h2>{p.name}</h2>{p.id&&handle(p.id,true)}{p.id&&revealed===p.id&&<button onClick={()=>remove(p.id,true)}>삭제</button>}{p.id&&<button aria-label={p.name+' 이름 변경'} onClick={()=>{const name=rename(p.name);if(name)save({...meta,projects:meta.projects.map(x=>x.id===p.id?{...x,name}:x)});}}>✎</button>}</div>
- {sorted.filter(c=>(meta.groups[c.key]||'')===p.id).map(c=><div className="project-row" key={c.key} data-chat={c.key} data-group={p.id} {...swipe(c.key)} draggable={!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-chat',c.key)} onDrop={e=>drop(e,p.id,c.key)}>
+ <div className="project-row" {...swipe(p.id)} draggable={!!p.id&&!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-project',p.id)}><h2>{p.id?<button aria-label={p.name} aria-expanded={!meta.closed?.includes(p.id)} onClick={()=>save({...meta,closed:meta.closed?.includes(p.id)?meta.closed.filter(k=>k!==p.id):[...(meta.closed||[]),p.id]})}>{p.name}</button>:p.name}</h2>{p.id&&handle(p.id,true)}{p.id&&revealed===p.id&&<button onClick={()=>remove(p.id,true)}>삭제</button>}{p.id&&<button aria-label={p.name+' 이름 변경'} onClick={()=>{const name=rename(p.name);if(name)save({...meta,projects:meta.projects.map(x=>x.id===p.id?{...x,name}:x)});}}>✎</button>}</div>
+ {sorted.filter(c=>!p.id||!meta.closed?.includes(p.id)&&meta.groups[c.key]===p.id).map(c=><div className="project-row" key={c.key} data-chat={c.key} data-group={p.id} {...swipe(c.key)} draggable={!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-chat',c.key)} onDrop={e=>drop(e,p.id,c.key)}>
  <button disabled={disabled} aria-current={c.active?'page':undefined} onClick={()=>revealed===c.key?reveal(""):choose(c.id)}>{meta.names[c.key]||c.title}</button>
  <button aria-label="채팅 이름 변경" onClick={()=>{const name=rename(meta.names[c.key]||c.title);if(name)save({...meta,names:{...meta.names,[c.key]:name}});}}>✎</button>
  {handle(c.key,false)}{revealed===c.key&&<button onClick={()=>remove(c.key,false)}>삭제</button>}

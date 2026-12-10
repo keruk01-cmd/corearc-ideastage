@@ -9,7 +9,8 @@ export function createShadows(renderer,scene,sun){
  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;ground.name='display-shadow-ground';
  scene.add(ground,sun.target);
  return {
-  update(bounds,model,enabled,azimuth=-56,elevation=48,sunEnabled=enabled){
+  update(bounds,model,enabled,azimuth=-56,elevation=48,sunEnabled=enabled,softness=25){
+   sun.shadow.radius=.2+softness*.09;
    const center=bounds.getCenter(new Vector3()),radius=Math.max(bounds.getSize(new Vector3()).length()/2,.1);
    ground.position.set(center.x,Math.min(0,bounds.min.y)-Math.max(radius*.0005,.001),center.z);
    ground.scale.setScalar(radius*8);

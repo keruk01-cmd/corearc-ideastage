@@ -36,7 +36,7 @@ test('project rename, chat drag and image file drop survive reload',async({conte
  await page.getByLabel('채팅 이름 변경').first().click();
  await page.getByRole('button',{name:'빌라',exact:true}).locator('..').dragTo(page.getByRole('heading',{name:'건축'}));
  await page.reload();await menu.click();
- await expect(page.getByRole('heading',{name:'건축'}).locator('../..').getByRole('button',{name:'빌라'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'빌라',exact:true})).toHaveCount(2);await page.getByRole('button',{name:'건축',exact:true}).click();await expect(page.getByRole('button',{name:'빌라',exact:true})).toHaveCount(1);
  await menu.click();
  const drop=await page.evaluateHandle(async()=>{
   const canvas=document.createElement('canvas');
