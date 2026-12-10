@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {handleAPI,validateInput,validatePlan} from '../server/model-api.mjs';
+import {handleAPI,validateInput,validatePlan,compactCurrent} from '../server/model-api.mjs';
 import {localDatabase} from '../server/local-runtime.mjs';
 const request=(id=crypto.randomUUID(),extra={})=>new Request('https://test.local/api/model-plan',{method:'POST',headers:{'content-type':'application/json',origin:'https://test.local','oai-authenticated-user-id':'tester',...extra},body:JSON.stringify({requestId:id,prompt:'모델 생성',images:[],current:[],target:'all'})});
 const plan={status:'plan',summary:'테스트 fixture · AI 아님',questions:[],objects:[{id:'one',name:'one',kind:'box',size:[1,1,1],position:[0,.5,0],rotation:[0,0,0],profile:[],sections:[]}],edits:[]};
@@ -63,4 +63,19 @@ test('timeout, output cap and invalid geometry have distinct diagnostic codes',a
    assert.equal((await response.json()).code,code);
   }
  }finally{database.close();}
+});
+
+test('exact instances preserve loft detail, individual placement and finish overrides',async()=>{
+ const {compileObject,output}=await import('../src/mesh-core.mjs');
+ const points=Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6),Math.sin(i*Math.PI/6)]);
+ const base={id:'fin0',name:'Fin 0',kind:'loft',size:[2,2,2],position:[0,0,0],rotation:[0,15,0],profile:[],sections:[{height:0,points},{height:1,points:points.map(([x,y])=>[x*.8,y])}]};
+ const objects=Array.from({length:12},(_,i)=>({...base,id:'fin'+i,name:'Fin '+i,position:[i*1.1,0,0]}));
+ const finish={kind:'metal',color:'#ababab',opacity:1,roughness:.25,ior:1.5},other={...finish,color:'#663311'};
+ const full={status:'plan',summary:'test',questions:[],edits:[],objects,finishes:objects.map((o,i)=>({id:o.id,finish:i===1?other:finish}))};
+ const small={...full,objects:[base,...objects.slice(1).map(({id,name,position})=>({id,name,position,rotation:null,copyOf:base.id}))],finishes:full.finishes.slice(0,2)};
+ const restored=validatePlan(small,{current:[],target:'all'});
+ assert.deepEqual(restored,full);assert.deepEqual(output(restored.objects.map(compileObject)).glb,output(objects.map(compileObject)).glb);
+ assert.ok(Buffer.byteLength(JSON.stringify(small))<Buffer.byteLength(JSON.stringify(full))*.4);
+ const current=objects.map(o=>({id:o.id,recipe:o})),context=compactCurrent(current);assert.equal(context[1].recipe.geometryFrom,base.id);assert.deepEqual(context[1].recipe.position,objects[1].position);
+ assert.throws(()=>validatePlan({...small,objects:[small.objects[1],base]},{current:[],target:'all'}));
 });
