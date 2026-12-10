@@ -29,7 +29,7 @@ Deno.serve(async request=>{
    const b=await request.json(), action=path.slice('api/workspace/'.length);
    if(action==='list'){
     if(typeof b.after!=='string'||b.after.length>220)return reply({},400);
-    const filter=new URLSearchParams({owner_id:'eq.'+user.id,select:'item,stamp,parts',order:'item.asc',limit:'200'});
+    const filter=new URLSearchParams({owner_id:'eq.'+user.id,select:'item,stamp,parts,directory,directory_stamp',order:'item.asc',limit:'200'});
     if(b.after)filter.set('item','gt.'+b.after);
     return reply(await db('ideastage_workspace_items?'+filter));
    }
@@ -41,6 +41,9 @@ Deno.serve(async request=>{
    }
    if(action==='write'&&Number.isInteger(b.parts)&&b.parts>b.part&&b.parts<=512&&typeof b.bytes==='string'&&b.bytes.length<=524288){
     const chunk={...args,p_parts:b.parts,p_data:b.bytes};
+    if(b.directory&&typeof b.directory==='object'){
+     return reply({complete:await db('rpc/ideastage_workspace_put_indexed','POST',{...chunk,p_version:b.version??null,p_directory:b.directory})});
+    }
     if(b.item.startsWith('version:')&&b.version){
      return reply({complete:await db('rpc/ideastage_publish_version_part','POST',{...chunk,p_request:b.version.requestId??null,p_parent:b.version.parent??null})});
     }

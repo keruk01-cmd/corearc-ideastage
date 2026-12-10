@@ -1,7 +1,7 @@
 import {Check,History,Undo2,Redo2} from 'lucide-react';
 import type {ModelVersion} from './design';
 
-export function chronologicalVersions(versions:ModelVersion[]){
+export function chronologicalVersions<T extends Pick<ModelVersion,'id'|'createdAt'>>(versions:T[]){
  return [...versions].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));
 }
 

@@ -1,10 +1,10 @@
 import {chronologicalVersions} from './VersionHistory';
-import type {ModelVersion} from './design';
+import type {VersionHead} from './workspace-directory';
 
-export function chatGroups(versions:ModelVersion[]){
+export function chatGroups<T extends VersionHead>(versions:T[]){
  const byId=new Map(versions.map(v=>[v.id,v]));
  let legacyAssigned=false;
- const groups=new Map<string,{chatId:string; title:string; latest:ModelVersion; ids:Set<string>}>();
+ const groups=new Map<string,{chatId:string; title:string; latest:T; ids:Set<string>}>();
  for(const version of chronologicalVersions(versions)){
   let root=version;
   const visited=new Set<string>();

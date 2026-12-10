@@ -7,7 +7,7 @@ const records=new Map(),store=new Map();
 const site='https://workspace.example/ideastage/';
 const tokenFor=id=>['fixture',Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'fixture'].join('.');
 const main='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002';
-async function device(browser,id,legacy=false,tablet=false){
+async function device(browser,id,legacy=false,tablet=false,blocker){
  const context=await browser.newContext({...tablet?devices['iPad Pro 11']: {},serviceWorkers:'block'});
  const token=tokenFor(id);
  await context.addInitScript(({id,token})=>{
@@ -28,11 +28,12 @@ async function device(browser,id,legacy=false,tablet=false){
   if(action==='status')data={mode:'company',connected:true,model:'gpt-6.2-astra',models:[{id:'gpt-6.2-astra',name:'Astra'}]};
   else if(action==='list')data=[...records.values()].filter(row=>row.owner===id&&row.item>b.after).sort((a,b)=>a.item<b.item?-1:1).slice(0,200);
   else if(action==='read'&&b.item==='version:000-unavailable')return route.fulfill({status:409,json:{},headers:{'access-control-allow-origin':'*'}});
+  else if(action==='read'&&b.item==='note:background'&&blocker){await blocker;return route.fulfill({status:409,json:{},headers:{'access-control-allow-origin':'*'}});}
   else if(action==='read')data={bytes:store.get([id,b.item,b.stamp,b.part].join('|'))};
   else if(action==='write'){
    const key=id+'|'+b.item;store.set([key,b.stamp,b.part].join('|'),b.bytes);
    const complete=b.part===b.parts-1;
-   if(complete)records.set(key,{owner:id,item:b.item,stamp:b.stamp,parts:b.parts});
+   if(complete)records.set(key,{owner:id,item:b.item,stamp:b.stamp,parts:b.parts,directory:b.directory,directory_stamp:b.stamp});
    data={complete};
   }else if(action==='model-start')data={plan:{status:'plan',summary:'fixture',questions:[],edits:[],objects:[{kind:'box',id:'box',name:'fixture',position:[0,1,0],rotation:[0,0,0],size:[2,2,2],profile:[],sections:[]}]},provenance:{provider:'fake_fixture'}};
   await route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
@@ -70,9 +71,12 @@ async function run(){
   await expect.poll(()=>[...records.values()].filter(row=>row.item.startsWith('version:')).length).toBe(1);
   await expect.poll(()=>[...records.values()].some(row=>row.item.startsWith('setting:project/'))).toBeTruthy();
   records.set('unavailable',{owner:main,item:'version:000-unavailable',stamp:'0000000000000-version',parts:1});
-  const pad=await device(tablet,main,false,tablet!==browser);await pad.getByRole('button',{name:'메뉴',exact:true}).click();
+  records.set('slow-note',{owner:main,item:'note:background',stamp:'0000000000000-legacy',parts:1});
+  let release;const blocker=new Promise(r=>release=r);
+  const pad=await device(tablet,main,false,tablet!==browser,blocker);await pad.getByRole('button',{name:'메뉴',exact:true}).click();
   await expect(pad.getByRole('button',{name:'스터디 폴더',exact:true})).toBeVisible();
   await pad.getByRole('button',{name:'모델 동기화 테스트',exact:true}).click();await expect(pad.locator('.viewer canvas')).toBeVisible();
+  release();
   await pad.getByRole('button',{name:'카메라',exact:true}).click();
   await expect(pad.getByRole('button',{name:'참고 이미지 겹쳐 보기'})).toHaveCount(0);
   assert.ok(await pad.evaluate(owner=>new Promise(resolve=>{

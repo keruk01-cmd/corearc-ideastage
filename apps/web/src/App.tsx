@@ -1,5 +1,6 @@
 import {branchHistory,conversationTurns,modelReferences,questionAssets} from './model-context';
 import {referenceOutlines} from './reference-outline.mjs';
+import type {Directory} from './workspace-directory';
 import {startWorkspaceSync} from './workspace-sync';
 import {loadFinishes,storeFinishes} from './workspace-layout';
 import {cancelJob,pollJob,jobRequest} from './model-job';
@@ -19,7 +20,7 @@ import ModelExport from './ModelExport';
 import VersionHistory,{chronologicalVersions} from './VersionHistory';
 import Markup from './Markup';
 import Install,{isIPad,isStandalone} from './Install';
-import {initialHostedChat,listChatDrafts,readNote,writeNote,listVersions,publishVersion,versionSummary} from './storage';
+import {initialHostedChat,listChatDrafts,readNote,writeNote,fullVersion,listVersions,publishVersion,versionSummary} from './storage';
 import {useUpdates} from './useUpdates';
 import {versionSample} from './design';
 import {meshJob,importGLB} from './mesh';
@@ -52,21 +53,26 @@ export default function App(){
  const [drafts,setDrafts]=useState<Awaited<ReturnType<typeof listChatDrafts>>>([]);
  useEffect(()=>{if(!menu)return;let stale=false;listChatDrafts().then(rows=>{if(!stale)setDrafts(rows);}).catch(()=>setError('대화 초안을 읽지 못했습니다.'));return()=>{stale=true;};},[menu,inputDirty]);
  const [workspaceReady,setWorkspaceReady]=useState(!hosted);
+ const [directory,setDirectory]=useState<Directory|null>(null);
+ const sync=useRef<ReturnType<typeof startWorkspaceSync>|null>(null);
+ const selectionSequence=useRef(0),[opening,setOpening]=useState(false);
  const [syncStatus,setSyncStatus]=useState('계정 동기화 대기 중');
  useEffect(()=>{
   if(!hosted||!workspaceReady)return;
   let mounted=true;
-  const stop=startWorkspaceSync({status:setSyncStatus,version:v=>setVersions(old=>old.some(x=>x.id===v.id)?old:[...old,v]),
+  const service=startWorkspaceSync({directory:setDirectory,status:setSyncStatus,version:v=>setVersions(old=>old.some(x=>x.id===v.id)?old:[...old,v]),
    notes:()=>{void listChatDrafts().then(rows=>{if(mounted)setDrafts(rows);});},
    settings:()=>{setAppearance(loadFinishes());window.dispatchEvent(new Event('ideastage-layout'));}});
-  return()=>{mounted=false;stop();};
+  sync.current=service;return()=>{mounted=false;service.stop();sync.current=null;};
  },[workspaceReady]);
  useEffect(()=>{
   if(!hosted)return;
   const receive=(event:Event)=>{if((event as CustomEvent).detail===selected&&!dirty&&!marking)void readNote(selected).then(n=>{if(n)setNote(n);});};
   window.addEventListener('ideastage-remote-note',receive);return()=>window.removeEventListener('ideastage-remote-note',receive);
  },[selected,dirty,marking]);
- const groups=chatGroups(versions);
+ const heads=new Map((directory?.versions||[]).map(v=>[v.id,v]));
+ for(const v of versions)heads.set(v.id,v);
+ const groups=chatGroups([...heads.values()]);
  const chatKey=groups.find(g=>g.ids.has(selected))?.chatId||selected||'create';
  const jobs=useRef(new Map<string,{controller:AbortController;label:string;estimate:string;start:number;committing:boolean}>());
  const [,refresh]=useState(0);const redrawJobs=()=>refresh(n=>n+1);
@@ -76,8 +82,10 @@ export default function App(){
  useEffect(()=>{localStorage.setItem(workspaceKey('unread-chats'),JSON.stringify(unread));},[unread]);
  useEffect(()=>{const read=()=>{if(!document.hidden)setUnread(old=>old.includes(chatKey)?old.filter(k=>k!==chatKey):old);};document.addEventListener('visibilitychange',read);return()=>document.removeEventListener('visibilitychange',read);},[chatKey]);
  const [dark,setDark]=useState(()=>localStorage.getItem('ideastage-display')==='dark');
- const publishedDrafts=new Set(versions.map(v=>v.draftId));
- const chats=[...groups.map(g=>({key:g.chatId,id:g.latest.id,title:g.title,date:g.latest.createdAt,active:g.ids.has(selected)})),...drafts.filter(d=>!publishedDrafts.has(d.id)).map(d=>({key:d.id,id:d.id==='create'?'':d.id,title:d.title,date:d.updatedAt,active:(selected||'create')===d.id}))].sort((a,b)=>b.date.localeCompare(a.date));
+ const publishedDrafts=new Set([...heads.values()].map(v=>v.draftId));
+ const draftHeads=new Map((directory?.drafts||[]).map(d=>[d.id,d]));
+ for(const d of drafts)draftHeads.set(d.id,d);
+ const chats=[...groups.map(g=>({key:g.chatId,id:g.latest.id,title:g.title,date:g.latest.createdAt,active:g.ids.has(selected)})),...[...draftHeads.values()].filter(d=>!publishedDrafts.has(d.id)).map(d=>({key:d.id,id:d.id==='create'?'':d.id,title:d.title,date:d.updatedAt,active:(selected||'create')===d.id}))].sort((a,b)=>b.date.localeCompare(a.date));
  const [mediaBusy,setMediaBusy]=useState(false);
  const workLabel=job?.label||'',estimated=job?.estimate||'',elapsed=job?Math.floor((Date.now()-job.start)/1000):0;
  useEffect(()=>{if(!anyBusy)return;const timer=setInterval(redrawJobs,1000);return()=>clearInterval(timer);},[anyBusy]);
@@ -88,7 +96,7 @@ export default function App(){
   const initial=hosted?await initialHostedChat(v.some(model=>model.draftId==='create'),last):last;
   if(initial&&(initial.startsWith('chat:')||v.some(x=>x.id===initial)))setSelected(initial);
   setWorkspaceReady(true);
- }).catch(()=>setError('이 기기의 작업을 읽지 못했습니다.'));if(isIPad()&&!isStandalone()&&!sessionStorage.getItem('installation-intro-dismissed'))setInstall(true);},[]);
+ }).catch(()=>{setError('이 기기의 작업을 읽지 못했습니다.');if(hosted)setWorkspaceReady(true);});if(isIPad()&&!isStandalone()&&!sessionStorage.getItem('installation-intro-dismissed'))setInstall(true);},[]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
  useEffect(()=>{if(!currentVersion){setNewSample(null);return;}const s=versionSample(currentVersion);setNewSample(s);return()=>{URL.revokeObjectURL(s.glb);URL.revokeObjectURL(s.cad);};},[currentVersion]);
  useEffect(()=>{let stale=false;setNoteLoading(true);setDirty(false);setTarget('all');if(!selected){setObjects([]);setReady(false);}readNote(selected).then(n=>{if(!stale)setNote(n||empty());}).catch(()=>{if(!stale){setNote(empty());setError('수정 초안을 읽지 못했습니다.');}}).finally(()=>{if(!stale)setNoteLoading(false);});if(currentVersion)setObjects(currentVersion.objects);else if(sourceSample)fetch(sourceSample.manifest).then(r=>r.json()).then(m=>{if(!stale)setObjects(m.objects.map((o:any,i:number)=>({id:o.object_id,name:`매스 ${i+1}`,bounds:o.bounds_mm})));}).catch(()=>{if(!stale)setError('모델 정보를 불러오지 못했습니다.');});return()=>{stale=true;};},[selected,sourceSample?.manifest]);
@@ -96,7 +104,10 @@ export default function App(){
  useEffect(()=>{const f=(e:BeforeUnloadEvent)=>{if(dirty||anyBusy){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',f);return()=>window.removeEventListener('beforeunload',f);},[dirty,anyBusy]);
  const edit=(v:Partial<Note>)=>{setNote(n=>({...n,...v}));setDirty(true);};
  const open=(p:Panel)=>{if(busy||mediaBusy)return;setError('');setMenu(false);setAligning(false);setPanel(panel===p?null:p);};
- const choose=async(id:string)=>{if(mediaBusy&&!busy)return;const key=groups.find(g=>g.ids.has(id))?.chatId||id||'create';setUnread(old=>old.filter(k=>k!==key));if(id===selected){setMenu(false);setPanel(null);return;}try{if(dirty)await writeNote(selected,note);setReady(false);visible.current=id;setSelected(id);setMenu(false);localStorage.setItem(workspaceKey('ideation-last-model'),id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
+ const choose=async(id:string)=>{if(mediaBusy&&!busy)return;const seq=++selectionSequence.current;setOpening(false);const key=groups.find(g=>g.ids.has(id))?.chatId||id||'create';setUnread(old=>old.filter(k=>k!==key));if(id===selected){setMenu(false);setPanel(null);return;}try{
+  if(hosted&&sync.current){setOpening(true);try{await sync.current.open(id);}catch{if(seq===selectionSequence.current)setError('채팅을 불러오지 못했습니다. 연결을 확인하고 다시 눌러 주세요.');return;}finally{if(seq===selectionSequence.current)setOpening(false);}}
+  if(seq!==selectionSequence.current)return;
+  if(dirty)await writeNote(selected,note);if(seq!==selectionSequence.current)return;setReady(false);visible.current=id;setSelected(id);setMenu(false);localStorage.setItem(workspaceKey('ideation-last-model'),id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
  const [redoVersions,setRedoVersions]=useState<Record<string,string>>({});
  const undoTarget=currentVersion?.parent??(currentVersion?.draftId==='create'?'':currentVersion?.draftId);
  const redoTarget=redoVersions[selected]??versions.filter(v=>v.parent===selected).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0]?.id;
@@ -180,7 +191,19 @@ export default function App(){
   if(input.scanHeight&&input.assets[0]?.outlines){progress('mesh','회전 실루엣으로 외형 복원 중…');const output=await meshJob({type:'turntable',frames:input.assets[0].outlines,height:input.scanHeight},signal);signal.throwIfAborted();task.committing=true;progress('save','모델 저장 중…');await commitVersion({...output,id:crypto.randomUUID(),draftId:selected||'create',title:input.prompt.trim().slice(0,40)||'회전 영상 복원',createdAt:new Date().toISOString(),source:'turntable-hull',intent:{...empty(),text:input.prompt},assets:input.assets,summary:'회전 실루엣의 외형 근사 · 투영 윤곽 일치도 '+Math.round((output.agreement||0)*100)+'% · 기준 높이 '+input.scanHeight+' m'},{},task.start);outcome='scan';return;}
   const meshes=revise?await currentMeshes():[];
   const followup=await readNote(followupKey),pending=followup?.exchanges||[];
-  const branch=branchHistory(currentVersion,versions);
+  const known=new Map(versions.map(v=>[v.id,v]));
+  let parent=currentVersion?.parent;
+  const visited=new Set<string>();
+  while(sync.current&&parent&&!visited.has(parent)){
+   visited.add(parent);
+   if(!known.has(parent)){
+    await sync.current.restoreVersion(parent);
+    const prior=await fullVersion(parent);if(!prior)break;
+    known.set(parent,versionSummary(prior));
+   }
+   parent=known.get(parent)?.parent;
+  }
+  const branch=branchHistory(currentVersion,[...known.values()]);
   const conversation=conversationTurns(branch,pending);
   const {images,imageOrigins,palettes,sketchViews}=await modelReferences(input.images,input.assets,followup?.assets||[],branch);
   setEstimated(timeRange(input.model,input.effort,images.length));const started=performance.now();
@@ -229,6 +252,7 @@ export default function App(){
    <button className="menu-toggle" aria-label="메뉴" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu/></button>
    {menu&&<nav aria-label="작업 메뉴" className="menu-content">
     <button className="new-chat" disabled={mediaBusy&&!busy} onClick={()=>void choose('chat:'+crypto.randomUUID())}><SquarePen size={18}/>새 채팅</button>
+    {hosted&&(opening||syncStatus!=='계정 동기화 완료')&&<p className="context-note" role="status">{opening?'선택한 채팅을 불러오는 중…':!directory&&syncStatus==='계정 동기화 중…'?'서버에서 채팅 목록을 불러오는 중…':syncStatus}{syncStatus.includes('재시도')&&<button onClick={()=>window.dispatchEvent(new Event('ideastage-sync-now'))}>다시 시도</button>}</p>}
     <ChatProjects unread={unread} chats={chats} disabled={mediaBusy&&!busy} choose={choose}/>
     <div className="menu-grid">{hosted&&(currentVersion?.approvedCandidate||rememberCorrection)&&<button onClick={()=>void rememberModel()}>{rememberCorrection?'원래 입력에 수정 결과 기억':'이 입력의 모델 기억'}</button>}
      <button onClick={()=>open('export')} disabled={!ready||busy}><Upload/>내보내기</button>
