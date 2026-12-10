@@ -24,7 +24,7 @@ export function useUpdates(dirty:boolean,saving:boolean) {
     if(!navigator.onLine){setStatus('offline');return;}
     setStatus('checking');
     try{
-      const response=await fetch('/version.json',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+      const response=await fetch(import.meta.env.BASE_URL+'version.json',{cache:'no-store',signal:AbortSignal.timeout(6000)});
       if(!response.ok)throw new Error();const version=await response.json();
       if(typeof version.build!=='string')throw new Error();setLatest(version.build);
       const reg=registration.current;
@@ -37,7 +37,7 @@ export function useUpdates(dirty:boolean,saving:boolean) {
     if(!('serviceWorker' in navigator)||!window.isSecureContext){setStatus('unsupported');return;}
     if(import.meta.env.DEV){setStatus('unsupported');return;}
     let active=true;
-    navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).then(reg=>{
+    navigator.serviceWorker.register(import.meta.env.BASE_URL+'sw.js',{scope:import.meta.env.BASE_URL,updateViaCache:'none'}).then(reg=>{
       if(!active)return;registration.current=reg;
       if(reg.waiting)setWaitingRevision(n=>n+1);
       reg.addEventListener('updatefound',()=>{const worker=reg.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller){setStatus('available');setWaitingRevision(n=>n+1);}if(worker.state==='redundant')setStatus('error');});});

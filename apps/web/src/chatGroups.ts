@@ -1,0 +1,20 @@
+import {chronologicalVersions} from './VersionHistory';
+import type {ModelVersion} from './design';
+
+export function chatGroups(versions:ModelVersion[]){
+ const byId=new Map(versions.map(v=>[v.id,v]));
+ const groups=new Map<string,{chatId:string; title:string; latest:ModelVersion; ids:Set<string>}>();
+ for(const version of chronologicalVersions(versions)){
+  let root=version;
+  const visited=new Set<string>();
+  while(root.parent && byId.has(root.parent) && !visited.has(root.id)){
+   visited.add(root.id);
+   root=byId.get(root.parent)!;
+  }
+  const group=groups.get(root.id)??{chatId:root.draftId||root.id,title:root.title,latest:version,ids:new Set<string>()};
+  group.latest=version;
+  group.ids.add(version.id);
+  groups.set(root.id,group);
+ }
+ return [...groups.values()].reverse();
+}

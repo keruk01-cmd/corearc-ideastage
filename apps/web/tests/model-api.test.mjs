@@ -39,3 +39,14 @@ test('personal ChatGPT passes 20 calls while retaining duplicates and concurrent
   assert.equal((await status.json()).trialLimit,null);
  }finally{DB.close();}
 });
+test('hosted submissions reserve before inference and complete the same request',async()=>{
+ const id=crypto.randomUUID(),events=[];
+ const ledger={reserve:async input=>{events.push(['reserve',input.requestId,input.prompt]);return 1;},finish:async(...args)=>events.push(args)};
+ const response=await handleAPI(request(id),{OPENAI_API_KEY:'fixture'},{ledger,fetchImpl:async()=>Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]})});
+ assert.equal(response.status,200);
+ assert.deepEqual(events,[['reserve',id,'모델 생성'],[id,'complete',{input_tokens:0,output_tokens:0}]]);
+});
+test('hosted reservation denial never calls the provider',async()=>{
+ const result=await handleAPI(request(),{OPENAI_API_KEY:'fixture'},{ledger:{reserve:async()=>-3},fetchImpl:()=>assert.fail()});
+ assert.equal(result.status,403);
+});

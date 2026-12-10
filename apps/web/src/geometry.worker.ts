@@ -13,7 +13,7 @@ function glb(meshes:{id:string;name:string;positions:number[];normals:number[]}[
 }
 const finite=(n:number,min:number,max:number)=>Number.isFinite(n)&&n>=min&&n<=max;
 self.onmessage=async({data:job}:{data:DesignJob})=>{let doc:any,check:any;try{
-  const url='/cad/rhino3dm.module.js';const {default:factory}=await import(/* @vite-ignore */url);const r=await factory({locateFile:(name:string)=>'/cad/'+name});doc=new r.File3dm();doc.settings().modelUnitSystem=r.UnitSystem.Millimeters;
+  const url=import.meta.env.BASE_URL+'cad/rhino3dm.module.js';const {default:factory}=await import(/* @vite-ignore */url);const r=await factory({locateFile:(name:string)=>import.meta.env.BASE_URL+'cad/'+name});doc=new r.File3dm();doc.settings().modelUnitSystem=r.UnitSystem.Millimeters;
   if(job.type==='create'){
     const {width,depth,height,count,angle}=job.spec;if(![width,depth,height].every(n=>finite(n,100,100000))||!Number.isInteger(count)||!finite(count,1,12)||!finite(angle,-180,180)||height*count>200000)throw new Error('치수는 100–100,000 mm, 매스 수는 1–12개, 전체 높이는 200,000 mm 이하로 입력해 주세요.');
     for(let i=0;i<count;i++){const bbox=new r.BoundingBox([0,0,i*height],[width,depth,(i+1)*height]);const b=r.Brep.createFromBoundingBox(bbox);const transform=r.Transform.rotation(i*angle*Math.PI/180,[0,0,1],[width/2,depth/2,0]);if(!b.transform(transform))throw new Error('회전 계산에 실패했습니다.');const a=new r.ObjectAttributes();a.name=`매스 ${i+1}`;a.setUserString('ideation_planar_convex','1');doc.objects().add(b,a);a.delete();b.delete();bbox.delete();transform.delete();}

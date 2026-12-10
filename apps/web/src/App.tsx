@@ -1,11 +1,13 @@
+import {workspaceKey,studioFetch} from './hosted';
 import {useEffect,useRef,useState} from 'react';
-import {Menu,Focus,Layers3,Pencil,Ruler,Upload,X,Hand,Undo2,Redo2,Maximize,Settings2,History,Check,Box,Camera} from 'lucide-react';
+import {SquarePen,MessageSquare,Menu,Focus,Layers3,Pencil,Ruler,Upload,X,Hand,Undo2,Redo2,Maximize,Settings2,History,Check,Box,Camera} from 'lucide-react';
+import {chatGroups} from './chatGroups';
 import Viewer from './Viewer';
 import ModelExport from './ModelExport';
 import VersionHistory,{chronologicalVersions} from './VersionHistory';
 import Markup from './Markup';
 import Install,{isIPad,isStandalone} from './Install';
-import {readNote,writeNote,listVersions,publishVersion} from './storage';
+import {listChatDrafts,readNote,writeNote,listVersions,publishVersion} from './storage';
 import {useUpdates} from './useUpdates';
 import {versionSample} from './design';
 import {meshJob,importGLB} from './mesh';
@@ -31,10 +33,15 @@ export default function App(){
  const [candidate,setCandidate]=useState<ModelVersion|null>(null),[compare,setCompare]=useState(false),[newSample,setNewSample]=useState<Sample|null>(null),[candidateSample,setCandidateSample]=useState<Sample|null>(null);
  const viewer=useRef<ViewerHandle>(null),viewport=useRef<HTMLDivElement>(null);const currentVersion=versions.find(v=>v.id===selected);const sourceSample=currentVersion?newSample:samples.find(s=>s.id===selected);const displayed=candidate&&!compare?candidateSample:sourceSample;
  const [inputDirty,setInputDirty]=useState(false);
+ const [drafts,setDrafts]=useState<Awaited<ReturnType<typeof listChatDrafts>>>([]);
+ useEffect(()=>{if(!menu)return;let stale=false;listChatDrafts().then(rows=>{if(!stale)setDrafts(rows);}).catch(()=>setError('대화 초안을 읽지 못했습니다.'));return()=>{stale=true;};},[menu,inputDirty]);
+ const groups=chatGroups(versions);
+ const publishedDrafts=new Set(versions.map(v=>v.draftId));
+ const chats=[...groups.map(g=>({id:g.latest.id,title:g.title,date:g.latest.createdAt,active:g.ids.has(selected)})),...drafts.filter(d=>!publishedDrafts.has(d.id)).map(d=>({id:d.id==='create'?'':d.id,title:d.title,date:d.updatedAt,active:(selected||'create')===d.id}))].sort((a,b)=>b.date.localeCompare(a.date));
  const [mediaBusy,setMediaBusy]=useState(false),[workLabel,setWorkLabel]=useState('3D 모델 준비 중…');
  const [elapsed,setElapsed]=useState(0);useEffect(()=>{if(!busy){setElapsed(0);return;}const start=Date.now(),timer=setInterval(()=>setElapsed(Math.floor((Date.now()-start)/1000)),1000);return()=>clearInterval(timer);},[busy]);
  const update=useUpdates(dirty||marking||!!candidate||inputDirty,busy||saving||mediaBusy);
- useEffect(()=>{fetch('/samples.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(setSamples).catch(()=>setError('라이브러리를 불러오지 못했습니다.'));listVersions().then(v=>{setVersions(v);const last=localStorage.getItem('ideation-last-model');if(last&&v.some(x=>x.id===last))setSelected(last);}).catch(()=>setError('이 기기의 작업을 읽지 못했습니다.'));if(isIPad()&&!isStandalone()&&!sessionStorage.getItem('installation-intro-dismissed'))setInstall(true);},[]);
+ useEffect(()=>{fetch(import.meta.env.BASE_URL+'samples.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(setSamples).catch(()=>setError('라이브러리를 불러오지 못했습니다.'));listVersions().then(v=>{setVersions(v);const last=localStorage.getItem(workspaceKey('ideation-last-model'));if(last&&(last.startsWith('chat:')||v.some(x=>x.id===last)))setSelected(last);}).catch(()=>setError('이 기기의 작업을 읽지 못했습니다.'));if(isIPad()&&!isStandalone()&&!sessionStorage.getItem('installation-intro-dismissed'))setInstall(true);},[]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
  useEffect(()=>{if(!currentVersion){setNewSample(null);return;}const s=versionSample(currentVersion);setNewSample(s);return()=>{URL.revokeObjectURL(s.glb);URL.revokeObjectURL(s.cad);};},[currentVersion]);
  useEffect(()=>{if(!candidate){setCandidateSample(null);return;}const s=versionSample(candidate);setCandidateSample(s);return()=>{URL.revokeObjectURL(s.glb);URL.revokeObjectURL(s.cad);};},[candidate]);
@@ -43,19 +50,19 @@ export default function App(){
  useEffect(()=>{const f=(e:BeforeUnloadEvent)=>{if(dirty||busy||candidate){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',f);return()=>window.removeEventListener('beforeunload',f);},[dirty,busy,candidate]);
  const edit=(v:Partial<Note>)=>{setNote(n=>({...n,...v}));setDirty(true);};
  const open=(p:Panel)=>{if(busy||candidate||mediaBusy)return;setError('');setMenu(false);setAligning(false);setPanel(panel===p?null:p);};
- const choose=async(id:string)=>{if(busy||candidate)return;try{if(dirty)await writeNote(selected,note);setReady(false);setSelected(id);localStorage.setItem('ideation-last-model',id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
+ const choose=async(id:string)=>{if(busy||candidate||mediaBusy)return;if(id===selected){setMenu(false);setPanel(null);return;}try{if(dirty)await writeNote(selected,note);setReady(false);setSelected(id);setMenu(false);localStorage.setItem(workspaceKey('ideation-last-model'),id);setMarking(false);setMeasuring(false);setRedo([]);setPanel(null);setError('');}catch{setError('수정 초안 저장에 실패했습니다.');}};
  const startMarkup=()=>{if(!ready||noteLoading||candidate)return;setMeasuring(false);setMenu(false);setAligning(false);setPanel(null);if(note.strokes.length&&note.camera){setMode(note.camera.mode as ViewMode);viewer.current?.restore(note.camera);}if(!note.strokes.length){const rect=viewport.current!.getBoundingClientRect();edit({snapshot:viewer.current?.capture(),camera:viewer.current?.camera(),aspect:rect.width/rect.height});}setMarking(true);};
  const currentMeshes=async()=>{if(currentVersion?.meshes)return currentVersion.meshes;if(!sourceSample)throw Error('모델이 없습니다.');const r=await fetch(sourceSample.glb);if(!r.ok)throw Error('원본 모델을 읽지 못했습니다.');return (await importGLB(new Uint8Array(await r.arrayBuffer()))).meshes;};
  const aiProduce=async(input:AIInput)=>{if(busy||candidate)return;const revise=!!sourceSample;setBusy(true);setWorkLabel('AI가 3D 형태를 해석 중…');setError('');try{
   const meshes=revise?await currentMeshes():[];
-  const r=await fetch('/api/model-plan',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},signal:AbortSignal.timeout(130000),body:JSON.stringify({requestId:crypto.randomUUID(),prompt:input.prompt,stylePreset:input.stylePreset,images:input.images,current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null})});
+  const r=await studioFetch('/api/model-plan',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','x-ideastage-chat':currentVersion?.draftId||groups.find(g=>g.ids.has(selected))?.chatId||selected||'create'},signal:AbortSignal.timeout(130000),body:JSON.stringify({requestId:crypto.randomUUID(),prompt:input.prompt,stylePreset:input.stylePreset,images:input.images,current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null})});
   const result=await readModelResponse(r,event=>setWorkLabel(event.phase==='receiving'?`형상 정보 받는 중 · ${(event.characters||0).toLocaleString()}자`:event.phase==='validating'?'형상 계획 검증 중…':'AI가 3D 형태를 해석 중…'));
   if(result.plan.status!=='plan')throw Error(result.plan.questions?.join('\n')||result.plan.summary||'이 형상은 아직 지원하지 않습니다.');
   setWorkLabel('3D 메시 생성·검증 중…');const meshStarted=performance.now();const output=await meshJob({type:'plan',plan:result.plan,meshes,target:'all'});
-  const v:ModelVersion={...output,id:crypto.randomUUID(),parent:revise?selected:undefined,title:revise?sourceSample!.title:(input.prompt.trim().slice(0,40)||'아이디어'),createdAt:new Date().toISOString(),source:result.provenance?.provider==='openai'?'ai-mesh':'test-fixture',intent:{...(revise?structuredClone(note):empty()),text:input.prompt,stylePreset:input.stylePreset,strokes:revise?structuredClone(note.strokes):input.strokes},assets:input.assets,provenance:{...result.provenance,timing:{...result.provenance?.timing,meshMs:Math.round(performance.now()-meshStarted)}},summary:result.plan.summary};
+  const v:ModelVersion={...output,id:crypto.randomUUID(),draftId:!revise?(selected||'create'):undefined,parent:revise?selected:undefined,title:revise?sourceSample!.title:(input.prompt.trim().slice(0,40)||'아이디어'),createdAt:new Date().toISOString(),source:result.provenance?.provider==='openai'?'ai-mesh':'test-fixture',intent:{...(revise?structuredClone(note):empty()),text:input.prompt,stylePreset:input.stylePreset,strokes:revise?structuredClone(note.strokes):input.strokes},assets:input.assets,provenance:{...result.provenance,timing:{...result.provenance?.timing,meshMs:Math.round(performance.now()-meshStarted)}},summary:result.plan.summary};
   setReady(false);setCandidate(v);setCompare(false);setMarking(false);setMeasuring(false);setPanel(null);
  }catch(e){setError(e instanceof Error?e.message:'AI 생성에 실패했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
- const accept=async()=>{if(!candidate)return;setBusy(true);try{await publishVersion(candidate);setVersions(v=>[...v,candidate]);setSelected(candidate.id);localStorage.setItem('ideation-last-model',candidate.id);setCandidate(null);setDirty(false);setNote(empty());setToast('변경안을 적용했습니다.');}catch{setError('변경안을 저장하지 못했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
+ const accept=async()=>{if(!candidate)return;setBusy(true);try{await publishVersion(candidate);setVersions(v=>[...v,candidate]);setSelected(candidate.id);localStorage.setItem(workspaceKey('ideation-last-model'),candidate.id);setCandidate(null);setDirty(false);setNote(empty());setToast('변경안을 적용했습니다.');}catch{setError('변경안을 저장하지 못했습니다. 기존 모델은 유지됩니다.');}finally{setBusy(false);}};
  const capture=()=>{const a=document.createElement('a');a.href=viewer.current?.capture()||'';a.download='ideation.png';a.click();};
  return <main className="canvas-app">
   <section className="full-viewport" ref={viewport} aria-label="3D 작업 공간">
@@ -65,6 +72,8 @@ export default function App(){
   <div className="unified-menu glass">
    <button className="menu-toggle" aria-label="메뉴" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu/></button>
    {menu&&<nav aria-label="작업 메뉴" className="menu-content">
+    <button className="new-chat" disabled={busy||mediaBusy||!!candidate} onClick={()=>void choose('chat:'+crypto.randomUUID())}><SquarePen size={18}/>새 채팅</button>
+    {chats.length>0&&<section className="recent-chats" aria-label="최근 채팅"><h2>최근 채팅</h2>{chats.map(chat=><button key={chat.id} aria-current={chat.active?'page':undefined} disabled={busy||mediaBusy||!!candidate} onClick={()=>void choose(chat.id)}><MessageSquare size={15}/><span>{chat.title}</span></button>)}</section>}
     <div className="menu-grid">
      <button onClick={()=>open('library')} disabled={busy||!!candidate}><Layers3/>라이브러리</button>
      <button onClick={()=>open('history')} disabled={busy||!!candidate}><History/>버전 이력</button>

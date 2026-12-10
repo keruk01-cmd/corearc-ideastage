@@ -1,0 +1,25 @@
+import {useEffect,useState,type ReactNode} from 'react';
+import {client,setWorkspaceOwner,studioFetch} from './hosted';
+
+export default function GoogleGate({children}:{children:ReactNode}){
+ const [owner,setOwner]=useState(''),[message,setMessage]=useState('로그인 확인 중…');
+ useEffect(()=>{
+  let sequence=0;
+  const {data}=client!.auth.onAuthStateChange((_event,session)=>{
+   const current=++sequence;
+   if(!session){setOwner('');setMessage('');return;}
+   setOwner(previous=>previous===session.user.id?previous:'');
+   setTimeout(async()=>{
+    try{
+     const response=await studioFetch('/api/chatgpt/status');
+     if(current!==sequence)return;
+     if(!response.ok){setOwner('');setMessage(response.status===403?'이 계정에는 이용 권한이 없습니다.':'연결을 확인하고 다시 로그인해 주세요.');return;}
+     setWorkspaceOwner(session.user.id);setOwner(session.user.id);
+    }catch{if(current===sequence){setOwner('');setMessage('서버에 연결할 수 없습니다.');}}
+   },0);
+  });
+  return()=>{sequence++;data.subscription.unsubscribe();};
+ },[]);
+ if(owner)return <div key={owner}>{children}</div>;
+ return <main className="login-screen"><section className="login-card glass"><h1>IDEATION STUDIO</h1><p>보낸 요청의 텍스트와 대화 구분, 계정이 회사 Supabase에 저장되며 운영 관리자가 조회할 수 있습니다.</p>{message&&<p role="status">{message}</p>}<button className="primary wide" onClick={async()=>{const {error}=await client!.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/ideastage/',queryParams:{prompt:'select_account'}}});if(error)setMessage('Google 로그인을 시작하지 못했습니다.');}}>Google로 로그인</button></section></main>;
+}

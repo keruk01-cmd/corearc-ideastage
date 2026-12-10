@@ -1,4 +1,6 @@
-# corearc.kr/ideastage 배포 준비
+# corearc.kr/ideastage 운영 배포
+
+2026-12-10 운영 URL 및 Google 로그인 화면 공개. 회사 Supabase Auth, IDEASTAGE Edge Function, 관리자용 채팅 기록 테이블 연결. [ADR 012](ADR/012-google-auth-chat-records.md)에 현재 설정과 기록 범위를 명시했다. 아래는 배포 전 기록이다.
 
 2026-12-08 기준. iPad에서 사용자 로그인 없이 사용하고 개발자가 원격 업데이트한다. 회사 API 키 발급은 사용자가 진행한다. [ADR 011](ADR/011-company-managed-ai.md).
 

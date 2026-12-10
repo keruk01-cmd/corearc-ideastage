@@ -26,21 +26,27 @@ export function validatePlan(plan,input){
  else {if((!plan.objects.length&&!plan.edits.length)||(plan.objects.length&&input.target!=='all'))throw Error('plan');const remaining=new Set(input.current.map(m=>m.id)),ids=new Set(remaining);for(const o of plan.objects){validateRecipe(o);if(ids.has(o.id))throw Error('plan');ids.add(o.id);}for(const e of plan.edits){const old=input.current.find(m=>m.id===e.target);if(!old||!remaining.has(e.target)||input.target!=='all'&&e.target!==input.target)throw Error('plan');if(e.operation==='delete'){if(e.value!==0||e.object!==null)throw Error('plan');remaining.delete(e.target);}else if(e.operation==='replace'){if(!old.recipe||e.object?.id!==e.target)throw Error('plan');validateRecipe(e.object);}else{const ranges={height:[1,200000],rotate:[-180,180],moveX:[-100000,100000],moveY:[-100000,100000],moveZ:[-100000,100000],scale:[.01,100]},r=ranges[e.operation];if(!r||!Number.isFinite(e.value)||e.value<r[0]||e.value>r[1]||e.object!==null)throw Error('plan');}}if(remaining.size+plan.objects.length<1||remaining.size+plan.objects.length>48)throw Error('plan');}
  return plan;
 }
-export async function handleAPI(request,env,{fetchImpl=fetch,onProgress=()=>{}}={}){
+export async function handleAPI(request,env,{fetchImpl=fetch,onProgress=()=>{},ledger}={}){
  const url=new URL(request.url);const user=request.headers.get('oai-authenticated-user-id');
  if(!user)return json({error:'로그인이 필요합니다.'},401);
  if(url.pathname==='/api/model-status'&&request.method==='GET')return json({configured:!!env.OPENAI_API_KEY&&!!env.DB,model:env.OPENAI_MODEL||'gpt-6.1-terra',trialLimit:env.CHATGPT_PLAN?null:20});
  if(url.pathname!=='/api/model-plan'||request.method!=='POST')return json({error:'지원하지 않는 요청입니다.'},404);
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return json({error:'허용되지 않은 요청입니다.'},403);
- if(!env.OPENAI_API_KEY||!env.DB)return json({error:'AI 서버 연결을 준비 중입니다. 입력은 보존됩니다.'},503);
+ if(!env.OPENAI_API_KEY||(!env.DB&&!ledger))return json({error:'AI 서버 연결을 준비 중입니다. 입력은 보존됩니다.'},503);
  let input;try{input=validateInput(await boundedBody(request));}catch{return json({error:'입력 형식 또는 첨부 용량을 확인해 주세요.'},400);}
  let reserved=false;
  try{
+  let slot;
+  if(ledger){
+   const used=await ledger.reserve(input);
+   if(used<0)return json({error:used===-3?'이용 권한이 없습니다.':used===-2?'이미 처리한 요청입니다.':'요청 한도에 도달했거나 다른 요청이 진행 중입니다.'},used===-3?403:used===-2?409:429);
+   slot={used};reserved=true;
+  }else{
   const inserted=await env.DB.prepare('INSERT OR IGNORE INTO ai_requests (id,user_id,status,created_at) VALUES (?, ?, ?, ?) RETURNING id').bind(input.requestId,user,'pending',Date.now()).first();if(!inserted)return json({error:'이미 처리한 요청입니다. 결과를 확인한 뒤 다시 요청해 주세요.'},409);
   const budgetId=env.CHATGPT_PLAN?2:1;
   const initialUsed=Number(env.AI_TRIAL_INITIAL_USED||0);if(!Number.isInteger(initialUsed)||initialUsed<0||initialUsed>20)throw Error('config');
   await env.DB.prepare('INSERT OR IGNORE INTO ai_budget (id,used) VALUES (?,?)').bind(budgetId,env.CHATGPT_PLAN?0:initialUsed).run();
-  const slot=await env.DB.prepare('UPDATE ai_budget SET used=used+1,busy_until=? WHERE id=? '+(env.CHATGPT_PLAN?'':'AND used<20 ')+'AND busy_until<? RETURNING used').bind(Date.now()+150000,budgetId,Date.now()).first();if(!slot){await env.DB.prepare('UPDATE ai_requests SET status=? WHERE id=?').bind('limited',input.requestId).run();return json({error:env.CHATGPT_PLAN?'다른 AI 요청이 진행 중입니다. 완료 후 다시 요청해 주세요.':'초기 20회 한도에 도달했거나 다른 AI 요청이 진행 중입니다.'},429);}reserved=true;
+  slot=await env.DB.prepare('UPDATE ai_budget SET used=used+1,busy_until=? WHERE id=? '+(env.CHATGPT_PLAN?'':'AND used<20 ')+'AND busy_until<? RETURNING used').bind(Date.now()+150000,budgetId,Date.now()).first();if(!slot){await env.DB.prepare('UPDATE ai_requests SET status=? WHERE id=?').bind('limited',input.requestId).run();return json({error:env.CHATGPT_PLAN?'다른 AI 요청이 진행 중입니다. 완료 후 다시 요청해 주세요.':'초기 20회 한도에 도달했거나 다른 AI 요청이 진행 중입니다.'},429);}reserved=true;}
   const context={style:stylePreset(input.stylePreset),current:input.current,target:input.target,selectedHint:input.selectedHint,camera:input.camera};
   const providerStarted=Date.now();let firstTextMs=null;
   const response=await fetchImpl('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,'Content-Type':'application/json'},signal:AbortSignal.timeout(120000),body:JSON.stringify({model:env.OPENAI_MODEL||'gpt-6.1-terra',store:false,instructions,input:[{role:'user',content:[{type:'input_text',text:input.prompt+'\nModel context: '+JSON.stringify(context)},...input.images.map(image_url=>({type:'input_image',image_url,detail:'auto'}))]}],text:{format:{type:'json_schema',name:'mesh_plan',strict:true,schema:responseSchema}},reasoning:{effort:'low'},...(env.CHATGPT_PLAN?{stream:true}:{max_output_tokens:6000})})});
@@ -48,8 +54,8 @@ export async function handleAPI(request,env,{fetchImpl=fetch,onProgress=()=>{}}=
   const providerMs=Date.now()-providerStarted;
   const parts=(data.output||[]).flatMap(o=>o.content||[]);if(parts.some(p=>p.type==='refusal'))throw Error('provider');const text=parts.filter(p=>p.type==='output_text').map(p=>p.text).join('');if(text.length>200000)throw Error('provider');
   const plan=validatePlan(JSON.parse(text),input);const usage={input_tokens:data.usage?.input_tokens||0,output_tokens:data.usage?.output_tokens||0};
-  await env.DB.prepare('UPDATE ai_requests SET status=?,model=?,input_tokens=?,output_tokens=? WHERE id=?').bind('complete',env.OPENAI_MODEL||'gpt-6.1-terra',usage.input_tokens,usage.output_tokens,input.requestId).run();
+  if(ledger)await ledger.finish(input.requestId,'complete',usage);else await env.DB.prepare('UPDATE ai_requests SET status=?,model=?,input_tokens=?,output_tokens=? WHERE id=?').bind('complete',env.OPENAI_MODEL||'gpt-6.1-terra',usage.input_tokens,usage.output_tokens,input.requestId).run();
   return json({plan,provenance:{provider:'openai',model:env.OPENAI_MODEL||'gpt-6.1-terra',requestId:input.requestId,usage,timing:{providerMs,firstTextMs}},remaining:env.CHATGPT_PLAN?null:20-slot.used});
- }catch(error){try{await env.DB.prepare('UPDATE ai_requests SET status=? WHERE id=?').bind('failed',input.requestId).run();}catch{}const message=env.CHATGPT_PLAN?(error.message==='quota'?'ChatGPT 사용 한도를 확인해 주세요. 기존 모델과 입력은 유지됩니다.':error.message==='key'?'ChatGPT 연결이 만료되었거나 취소됐습니다. 다시 로그인해 주세요.':'AI 요청을 완료하지 못했습니다. ChatGPT 연결·사용 한도·선택 모델 지원을 확인해 주세요. 기존 모델은 유지됩니다.'):error.message==='quota'?'OpenAI API 크레딧이 부족합니다. API 잔액을 충전한 뒤 다시 요청해 주세요.':error.message==='key'?'OpenAI API 키 인증에 실패했습니다. 서버 키 설정을 확인해 주세요.':'AI 요청을 완료하지 못했습니다. 키 권한·잔액·연결 상태를 확인해 주세요. 기존 모델은 유지됩니다.';return json({error:message},502);}
- finally{if(reserved)await env.DB.prepare('UPDATE ai_budget SET busy_until=0 WHERE id=?').bind(env.CHATGPT_PLAN?2:1).run().catch(()=>{});}
+ }catch(error){try{if(ledger){if(reserved)await ledger.finish(input.requestId,'failed');}else await env.DB.prepare('UPDATE ai_requests SET status=? WHERE id=?').bind('failed',input.requestId).run();}catch{}const message=env.CHATGPT_PLAN?(error.message==='quota'?'ChatGPT 사용 한도를 확인해 주세요. 기존 모델과 입력은 유지됩니다.':error.message==='key'?'ChatGPT 연결이 만료되었거나 취소됐습니다. 다시 로그인해 주세요.':'AI 요청을 완료하지 못했습니다. ChatGPT 연결·사용 한도·선택 모델 지원을 확인해 주세요. 기존 모델은 유지됩니다.'):error.message==='quota'?'OpenAI API 크레딧이 부족합니다. API 잔액을 충전한 뒤 다시 요청해 주세요.':error.message==='key'?'OpenAI API 키 인증에 실패했습니다. 서버 키 설정을 확인해 주세요.':'AI 요청을 완료하지 못했습니다. 키 권한·잔액·연결 상태를 확인해 주세요. 기존 모델은 유지됩니다.';return json({error:message},502);}
+ finally{if(reserved&&!ledger)await env.DB.prepare('UPDATE ai_budget SET busy_until=0 WHERE id=?').bind(env.CHATGPT_PLAN?2:1).run().catch(()=>{});}
 }

@@ -18,3 +18,4 @@ test-results/
 test-results-local/
 test-results-focused/
 test-results-targeted/
+supabase/.temp/

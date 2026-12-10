@@ -11,3 +11,11 @@
 .composer-model{min-width:0;max-width:220px;min-height:44px;border:0;border-radius:12px;background:transparent;color:#354738;font:inherit;font-size:13px;padding:0 8px;text-overflow:ellipsis}.composer-tools{flex-wrap:wrap}.composer-icon,.composer-send{flex-shrink:0}.composer-model:focus-visible{outline:2px solid #52634e}@media(max-width:650px){.composer-model{max-width:calc(100% - 56px);order:5}.composer-send{order:6}}
 
 .preset-options{display:flex;gap:4px;overflow:auto;padding:2px 0;scrollbar-width:thin}.preset-options button{flex-shrink:0;min-height:32px;padding:4px 10px;border-radius:16px;font-size:12px;color:#52634e}.preset-options button.active{background:#e0e8da;color:#243a29}
+
+.menu-content{max-height:calc(100dvh - 90px);overflow-y:auto}
+.new-chat,.recent-chats button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;min-height:42px;padding:8px 12px;border:0;border-radius:9px;background:transparent;color:inherit}
+.new-chat{font-weight:650;background:rgba(125,125,125,.12)}
+.recent-chats{max-height:36dvh;overflow:auto;margin:8px 0;padding-bottom:8px;border-bottom:1px solid rgba(125,125,125,.22)}
+.recent-chats h2{font-size:12px;font-weight:600;margin:12px;opacity:.72}
+.recent-chats button[aria-current],.recent-chats button:hover{background:rgba(125,125,125,.15)}
+.recent-chats button svg{flex:none}.recent-chats button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

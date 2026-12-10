@@ -1,7 +1,7 @@
 # IDEATION STUDIO
 
 자연어·스케치·이미지·영상 참고로 무채색 **3D 메시 모델을 생성·수정**하는 앱입니다.
-이번 주 시연 목표는 회사 API로 동작하는 로그인 없는 iPad 웹앱입니다. [운영 배포 현황](docs/COREARC_DEPLOYMENT.md)을 참고하세요. 현재 검증 환경은 로컬이며, 사용자 내보내기는 **Rhino 8 .3dm 메시**입니다.
+[운영 iPad 웹앱](https://corearc.kr/ideastage)은 Google 로그인 후 회사 API를 사용합니다. [배포 현황](docs/COREARC_DEPLOYMENT.md)과 [관리자 채팅 기록](docs/ADR/012-google-auth-chat-records.md)을 참고하세요.
 GLB는 내부 뷰어와 버전 저장에 사용합니다. NURBS/Brep 자동 생성이나 스캔 재구성을 의미하지 않습니다.
 
 ## 현재 기능
@@ -18,6 +18,8 @@ GLB는 내부 뷰어와 버전 저장에 사용합니다. NURBS/Brep 자동 생�
 
 ## 로컬 실행
 
+로컬 모델·UI 개발은 기존 ChatGPT 로그인 시연판을 사용합니다. 회사 API 키가 준비되면 iPad 운영 서버에 연결합니다.
+
 Node.js 24와 WebGL 지원 브라우저가 필요합니다.
 
 ```powershell
@@ -27,7 +29,7 @@ npm run build:local
 npm run demo:chatgpt
 ```
 
-같은 PC에서 http://127.0.0.1:8789 를 열고 로그인합니다.
+같은 PC에서 http://127.0.0.1:8789 를 열고 로그인합니다. 화면·브라우저 모델링 코드 업데이트는 로그인 서버를 실행한 채 별도 터미널에서 `npm run build:local`만 실행합니다. 인증 서버 프로세스를 종료하면 메모리의 세션이 종료됩니다.
 [시연 순서·제약](docs/DEMO_THIS_WEEK.md) · [웹 개발 안내](apps/web/README.md)
 
 ## 검증과 배포 범위
