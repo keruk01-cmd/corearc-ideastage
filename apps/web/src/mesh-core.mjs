@@ -21,7 +21,7 @@ export function polygon(points) {
   return area>0?points:[...points].reverse();
 }
 
-function panelOutline(o){
+export function panelOutline(o){
  const points=o.profile;
  if(!Array.isArray(points)||points.length<2||points.length>32||!points.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>finite(v))))fail('패널라인 경로는 2–32개의 점이 필요합니다.');
  const left=[],right=[],normals=[];
