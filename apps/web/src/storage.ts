@@ -8,13 +8,13 @@ export async function writeNote(id:string,note:Note){const db=await database();r
 import type {ModelVersion} from './design';
 async function designs():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const req=indexedDB.open(workspaceKey('ideation-designs-v1'),1);req.onupgradeneeded=()=>req.result.createObjectStore('versions',{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 export function versionSummary(v:ModelVersion):ModelVersion {
- return {...v,assets:undefined,intent:{...v.intent,assets:undefined,views:undefined,snapshot:undefined}};
+ return {...v,referenceCount:v.assets?.reduce((n,a)=>n+a.frames.length,0)??v.referenceCount??0,assets:undefined,intent:{...v.intent,assets:undefined,views:undefined,snapshot:undefined}};
 }
-export async function referenceFrames(id:string):Promise<string[]> {
+export async function referenceFrames(id:string,palettes?:Map<string,string[]>):Promise<string[]> {
  const db=await designs();
  return new Promise((resolve,reject)=>{
   const tx=db.transaction('versions'),req=tx.objectStore('versions').get(id);
-  req.onsuccess=()=>resolve((req.result as ModelVersion|undefined)?.assets?.flatMap(a=>a.frames)||[]);
+  req.onsuccess=()=>resolve((req.result as ModelVersion|undefined)?.assets?.flatMap(a=>{a.palettes?.forEach((colors,i)=>{if(a.frames[i]&&colors.length===9)palettes?.set(a.frames[i],colors);});return a.frames;})||[]);
   req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();
  });
 }

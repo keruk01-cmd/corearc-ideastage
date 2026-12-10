@@ -125,13 +125,20 @@ export function applyPlan(plan,current=[],target='all'){
 
 function exportGeometry(mesh){
   const positions=[],indices=[],map=new Map(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
-  for(let i=0;i<mesh.indices.length;i+=3){const face=mesh.indices.slice(i,i+3);a.fromArray(mesh.positions,face[0]*3);b.fromArray(mesh.positions,face[1]*3);c.fromArray(mesh.positions,face[2]*3);if(b.sub(a).cross(c.sub(a)).lengthSq()<1e-20)continue;
-    for(const index of face){if(!map.has(index)){map.set(index,positions.length/3);positions.push(...mesh.positions.slice(index*3,index*3+3));}indices.push(map.get(index));}
+  for(let i=0;i<mesh.indices.length;i+=3){a.fromArray(mesh.positions,mesh.indices[i]*3);b.fromArray(mesh.positions,mesh.indices[i+1]*3);c.fromArray(mesh.positions,mesh.indices[i+2]*3);if(b.sub(a).cross(c.sub(a)).lengthSq()<1e-20)continue;
+    for(let j=i;j<i+3;j++){const index=mesh.indices[j];if(!map.has(index)){map.set(index,positions.length/3);const at=index*3;positions.push(mesh.positions[at],mesh.positions[at+1],mesh.positions[at+2]);}indices.push(map.get(index));}
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
   // Opposite faces can cancel a vertex normal in an open scan. Use a real incident face.
   const normals=g.attributes.normal;
-  for(let i=0;i<indices.length;i+=3){a.fromArray(positions,indices[i]*3);b.fromArray(positions,indices[i+1]*3);c.fromArray(positions,indices[i+2]*3);const normal=b.sub(a).cross(c.sub(a)).normalize();for(const index of indices.slice(i,i+3))if(new T.Vector3().fromBufferAttribute(normals,index).lengthSq()<.5)normals.setXYZ(index,normal.x,normal.y,normal.z);}
+  const probe=new T.Vector3();
+  if(positions.some((_,i)=>i%3===0&&probe.fromBufferAttribute(normals,i/3).lengthSq()<.5)){
+    for(let i=0;i<indices.length;i+=3){
+      a.fromArray(positions,indices[i]*3);b.fromArray(positions,indices[i+1]*3);c.fromArray(positions,indices[i+2]*3);
+      const normal=b.sub(a).cross(c.sub(a)).normalize();
+      for(let j=i;j<i+3;j++){const index=indices[j];if(probe.fromBufferAttribute(normals,index).lengthSq()<.5)normals.setXYZ(index,normal.x,normal.y,normal.z);}
+    }
+  }
   g.computeBoundingBox();return g;
 }
 export function encodeGLB(meshes){
@@ -143,5 +150,5 @@ export function encodeGLB(meshes){
 }
 
 export function output(meshes){
-  validateMeshes(meshes);return {meshes,glb:encodeGLB(meshes),objects:meshes.map(m=>{const b=new T.Box3();for(let i=0;i<m.positions.length;i+=3)b.expandByPoint(new T.Vector3(m.positions[i]*1000,-m.positions[i+2]*1000,m.positions[i+1]*1000));return {id:m.id,name:m.name,bounds:[b.min.toArray().map(n=>n===0?0:n),b.max.toArray().map(n=>n===0?0:n)]};})};
+  return {meshes,glb:encodeGLB(meshes),objects:meshes.map(m=>{const b=new T.Box3(),point=new T.Vector3();for(let i=0;i<m.positions.length;i+=3)b.expandByPoint(point.set(m.positions[i]*1000,-m.positions[i+2]*1000,m.positions[i+1]*1000));return {id:m.id,name:m.name,bounds:[b.min.toArray().map(n=>n===0?0:n),b.max.toArray().map(n=>n===0?0:n)]};})};
 }

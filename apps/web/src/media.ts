@@ -1,8 +1,14 @@
 import {silhouette} from './silhouette.mjs';
-export type InputAsset={outlines?:ReturnType<typeof silhouette>[];id:string;name:string;kind:'image'|'video'|'audio';blob?:Blob;camera?:import('./types').CameraState;aspect?:number;frames:string[];times:number[];strokes?:import('./types').Stroke[]};
+export type InputAsset={palettes?:string[][];outlines?:ReturnType<typeof silhouette>[];id:string;name:string;kind:'image'|'video'|'audio';blob?:Blob;camera?:import('./types').CameraState;aspect?:number;frames:string[];times:number[];strokes?:import('./types').Stroke[]};
 const event=(target:EventTarget,name:string)=>new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>finish(Error('미디어 처리 시간이 초과되었습니다.')),15000);const ok=()=>finish(),bad=()=>finish(Error('이 파일 형식은 기기에서 읽을 수 없습니다.'));function finish(e?:Error){clearTimeout(timer);target.removeEventListener(name,ok);target.removeEventListener('error',bad);e?reject(e):resolve();}target.addEventListener(name,ok,{once:true});target.addEventListener('error',bad,{once:true});});
 function frame(source:CanvasImageSource,width:number,height:number,video=false){if(!width||!height||width*height>40000000)throw Error('이미지 크기가 허용 범위를 벗어났습니다.');const c=document.createElement('canvas'),scale=Math.min(1,(video?960:1600)/Math.max(width,height));c.width=Math.round(width*scale);c.height=Math.round(height*scale);c.getContext('2d')!.drawImage(source,0,0,c.width,c.height);let quality=.84;let image=c.toDataURL('image/jpeg',quality);while(image.length>(video?175000:760000)&&quality>.3){quality-=.1;image=c.toDataURL('image/jpeg',quality);}return image;}
 export async function prepareMedia(file:File):Promise<InputAsset>{
+ const asset=await readMedia(file);
+ const palettes:string[][]=[];
+ for(let i=0;i<asset.frames.length;i+=4)palettes.push(...await Promise.all(asset.frames.slice(i,i+4).map(frameColors)));
+ return {...asset,palettes};
+}
+async function readMedia(file:File):Promise<InputAsset>{
  const video=file.type.startsWith('video/');if(!video&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('PNG·JPEG·WebP 이미지 또는 이 기기가 재생할 수 있는 영상을 선택해 주세요.');
  if(file.size>(video?100:10)*1024*1024)throw Error(video?'영상은 100MB 이하로 선택해 주세요.':'이미지는 10MB 이하로 선택해 주세요.');
  const url=URL.createObjectURL(file);try{
