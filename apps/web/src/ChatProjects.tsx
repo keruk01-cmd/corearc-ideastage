@@ -1,13 +1,13 @@
-﻿import {useState,type DragEvent} from 'react';
+﻿import {useRef,useState,type DragEvent,type PointerEvent as RowEvent} from 'react';
 import {workspaceKey} from './hosted';
 type Chat={key:string;id:string;title:string;active:boolean};
-type Meta={projects:{id:string;name:string}[];names:Record<string,string>;groups:Record<string,string>;order:string[]};
+type Meta={removed?:string[];projects:{id:string;name:string}[];names:Record<string,string>;groups:Record<string,string>;order:string[]};
 const empty:Meta={projects:[],names:{},groups:{},order:[]};
 const storage=()=>workspaceKey('ideastage-chat-projects');
 export default function ChatProjects({chats,disabled,choose}:{chats:Chat[];disabled:boolean;choose:(id:string)=>void}){
  const [meta,set]=useState<Meta>(()=>{try{return JSON.parse(localStorage.getItem(storage())||'null')||empty;}catch{return empty;}});
  function save(next:Meta){try{localStorage.setItem(storage(),JSON.stringify(next));set(next);}catch{window.alert('프로젝트 구성을 저장하지 못했습니다.');}}
- const sorted=[...chats].sort((a,b)=>(meta.order.includes(a.key)?meta.order.indexOf(a.key):Infinity)-(meta.order.includes(b.key)?meta.order.indexOf(b.key):Infinity));
+ const sorted=chats.filter(c=>!meta.removed?.includes(c.key)).sort((a,b)=>(meta.order.includes(a.key)?meta.order.indexOf(a.key):Infinity)-(meta.order.includes(b.key)?meta.order.indexOf(b.key):Infinity));
  function move(key:string,group:string,before?:string){
   if(key===before)return;
   const order=sorted.map(c=>c.key).filter(id=>id!==key);
@@ -21,13 +21,19 @@ export default function ChatProjects({chats,disabled,choose}:{chats:Chat[];disab
   if(chats.some(c=>c.key===chat))move(chat,group,before);
   else if(project!==group&&group){const item=meta.projects.find(p=>p.id===project);if(item){const projects=meta.projects.filter(p=>p!==item);projects.splice(projects.findIndex(p=>p.id===group),0,item);save({...meta,projects});}}
  }
+ const [revealed,reveal]=useState('');
+ const suppress=useRef(false);
+ const point=useRef<{x:number;y:number;key:string}|null>(null);
+ function swipe(key:string){return {onClickCapture:(e:React.MouseEvent)=>{if(suppress.current){e.preventDefault();e.stopPropagation();suppress.current=false;}},onPointerDown:(e:RowEvent)=>{suppress.current=false;if(!disabled)point.current={key,x:e.clientX,y:e.clientY};},onPointerUp:(e:RowEvent)=>{const start=point.current;point.current=null;if(start?.key===key&&Math.abs(e.clientY-start.y)<35&&e.clientX-start.x< -40){suppress.current=true;reveal(key);e.preventDefault();}},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Delete')reveal(key);}};}
+ function remove(key:string,project:boolean){if(project){save({...meta,projects:meta.projects.filter(p=>p.id!==key),groups:Object.fromEntries(Object.entries(meta.groups).filter(([,v])=>v!==key))});}else{save({...meta,removed:[...(meta.removed||[]),key]});if(chats.find(c=>c.key===key)?.active)choose('chat:'+crypto.randomUUID());}reveal('');}
+ function handle(key:string,project:boolean){return <button className="move-grip" aria-label="순서 이동" onPointerDown={e=>{if(e.pointerType==='mouse')return;e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);}} onPointerUp={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.stopPropagation();const el=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-group]');if(!el)return;const group=el.dataset.group||'';if(!project)move(key,group,el.dataset.chat);else if(key!==group&&group){const projects=meta.projects.filter(p=>p.id!==key);projects.splice(projects.findIndex(p=>p.id===group),0,meta.projects.find(p=>p.id===key)!);save({...meta,projects});}}}>⠿</button>;}
  function rename(value:string){return window.prompt('이름',value)?.trim().slice(0,100);}
  return <section className="recent-chats" aria-label="최근 채팅"><button disabled={disabled} onClick={()=>{const name=rename('새 프로젝트');if(name)save({...meta,projects:[...meta.projects,{id:crypto.randomUUID(),name}]});}}>＋ 프로젝트</button>
- {[...meta.projects,{id:'',name:'최근 채팅'}].map(p=><div key={p.id} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,p.id)}>
- <div className="project-row" draggable={!!p.id&&!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-project',p.id)}><h2>{p.name}</h2>{p.id&&<button aria-label={p.name+' 이름 변경'} onClick={()=>{const name=rename(p.name);if(name)save({...meta,projects:meta.projects.map(x=>x.id===p.id?{...x,name}:x)});}}>✎</button>}</div>
- {sorted.filter(c=>(meta.groups[c.key]||'')===p.id).map(c=><div className="project-row" key={c.key} draggable={!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-chat',c.key)} onDrop={e=>drop(e,p.id,c.key)}>
- <button disabled={disabled} aria-current={c.active?'page':undefined} onClick={()=>choose(c.id)}>{meta.names[c.key]||c.title}</button>
+ {[...meta.projects,{id:'',name:'최근 채팅'}].map(p=><div key={p.id} data-group={p.id} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,p.id)}>
+ <div className="project-row" {...swipe(p.id)} draggable={!!p.id&&!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-project',p.id)}><h2>{p.name}</h2>{p.id&&handle(p.id,true)}{p.id&&revealed===p.id&&<button onClick={()=>remove(p.id,true)}>삭제</button>}{p.id&&<button aria-label={p.name+' 이름 변경'} onClick={()=>{const name=rename(p.name);if(name)save({...meta,projects:meta.projects.map(x=>x.id===p.id?{...x,name}:x)});}}>✎</button>}</div>
+ {sorted.filter(c=>(meta.groups[c.key]||'')===p.id).map(c=><div className="project-row" key={c.key} data-chat={c.key} data-group={p.id} {...swipe(c.key)} draggable={!disabled} onDragStart={e=>e.dataTransfer.setData('ideastage-chat',c.key)} onDrop={e=>drop(e,p.id,c.key)}>
+ <button disabled={disabled} aria-current={c.active?'page':undefined} onClick={()=>revealed===c.key?reveal(""):choose(c.id)}>{meta.names[c.key]||c.title}</button>
  <button aria-label="채팅 이름 변경" onClick={()=>{const name=rename(meta.names[c.key]||c.title);if(name)save({...meta,names:{...meta.names,[c.key]:name}});}}>✎</button>
- {!!meta.projects.length&&<select aria-label="프로젝트 이동" value={p.id} onChange={e=>move(c.key,e.target.value)}><option value="">미분류</option>{meta.projects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>}
+ {handle(c.key,false)}{revealed===c.key&&<button onClick={()=>remove(c.key,false)}>삭제</button>}
  </div>)}</div>)}</section>;
 }

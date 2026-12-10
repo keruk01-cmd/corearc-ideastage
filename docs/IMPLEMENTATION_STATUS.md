@@ -266,3 +266,9 @@ Verified the public build ID. Company API smoke test with GPT-6.2 Astra generate
 The client automatically publishes validated revisions, keeps old versions, and supports uniform scale as a new version. The camera, lighting and material dialogs are separate. Models under 1.75 m tall hide the scale figure. New optical controls separate refraction clarity from reflection roughness. AI finish records and actual reasoning effort travel through the model API. Visual inputs use up to 1600 px and up to twelve video frames.
 
 Verified 51 unit tests and ten Chromium workflows across the client, mesh and view-panel suites. A real Astra image request at default high effort returned separate glass and metal settings, including a glass plate with IOR 1.52 and opacity 0.12. Production release build 20261210073457925-c9f7f1. Physical iPad palm rejection, visual accuracy against surveyed geometry and optical accuracy against measured materials remain unverified.
+
+## 2026-12-10 CAD views, project gestures and material mapping
+
+Published build 20261210074345232-7cc189 with a six-face view cube, orthographic edge and corner snaps, split camera controls, spectrum picker and procedural 128px material maps shared across objects. Color reference requests now include nine measured dominant regional colors per image. Chat deletion removes the item from the local list while retaining saved model versions. Removing a project ungroups its chats.
+
+Verified 51 unit tests and seven Chromium workflows including project drops, simulated touch swipe, material controls and the camera coordinates after a cube edge click. Physical iPad gestures, real-world color accuracy and Rhino texture-map transfer were not tested. Material maps are viewer-only.

@@ -41,3 +41,15 @@
 .chat-dock .ai-composer textarea{min-height:30px;height:34px}
 .effort-control{display:flex;align-items:center;gap:4px;font-size:11px;white-space:nowrap}
 .effort-control input{width:46px}
+.cube-stage{height:115px;display:grid;place-items:center;perspective:350px;touch-action:none;user-select:none}
+.cube-body,.cube-face{width:64px;height:64px}.cube-body{position:relative;transform-style:preserve-3d}
+.cube-face{position:absolute;display:grid;grid-template:14px 34px 14px / 14px 34px 14px;backface-visibility:hidden;background:#ddd;border:1px solid #555}
+.view-panel .cube-face button{min-height:0;height:auto;min-width:0;padding:0;border-radius:0;font-size:9px;color:#222;background:transparent}.cube-face button:hover,.cube-face button:focus-visible{background:#91bbff}
+.cad-faces{display:grid;grid-template-columns:repeat(3,1fr)}.view-panel .cad-faces button{font-size:11px;min-height:26px}
+.color-current{display:flex;align-items:center;gap:8px;font:12px monospace}.color-current i{width:23px;height:23px;border:1px solid #aaa;border-radius:4px}
+.sv-field{position:relative;height:75px;touch-action:none;overflow:hidden;border-radius:5px;background-image:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent)}
+.sv-field i{position:absolute;width:12px;height:12px;border:2px solid white;border-radius:50%;box-shadow:0 0 0 1px #333;transform:translate(-50%,-50%);pointer-events:none}
+.color-spectrum{display:grid;gap:5px}.color-spectrum .hue-track{appearance:none;height:8px;background:linear-gradient(to right,red,#ff0,lime,cyan,blue,#f0f,red);border-radius:5px}
+.view-options{max-height:calc(100dvh - 110px);overflow:auto}
+.project-row{touch-action:pan-y}.project-row .move-grip{touch-action:none;cursor:grab}
+.ink-picker{position:relative}.ink-picker>button{display:grid;place-items:center}.ink-picker>button i{width:22px;height:22px;border-radius:5px;border:1px solid #888}.ink-pop{position:absolute;bottom:100%;width:190px;padding:10px;z-index:10;background:#fff}.ink-pop label{display:flex;justify-content:space-between}

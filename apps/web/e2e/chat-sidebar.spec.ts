@@ -46,3 +46,18 @@ test('project rename, chat drag and image file drop survive reload',async({conte
  await page.locator('.ai-composer').dispatchEvent('drop',{dataTransfer:drop});
  await expect(page.locator('.attachment')).toContainText('drop.png');
 });
+
+test('swipe reveals delete and removing a project keeps its chats accessible',async({context,page})=>{
+ await authenticatedFixture(context);await page.goto('/');await createFixture(page);
+ const menu=page.getByRole('button',{name:'메뉴',exact:true});await menu.click();
+ page.once('dialog',d=>d.accept('개인 스터디'));await page.getByRole('button',{name:'＋ 프로젝트'}).click();
+ const title=page.getByRole('heading',{name:'개인 스터디'}),chat=page.getByRole('button',{name:'테스트 매스 생성',exact:true});
+ await chat.locator('..').dragTo(title);
+ async function swipe(row:ReturnType<typeof page.locator>){
+  await row.dispatchEvent('pointerdown',{pointerType:'touch',clientX:180,clientY:80});
+  await row.dispatchEvent('pointerup',{pointerType:'touch',clientX:80,clientY:81});
+  await row.getByRole('button',{name:'삭제',exact:true}).click();
+ }
+ await swipe(title.locator('..'));await expect(title).toHaveCount(0);await expect(chat).toBeVisible();
+ await swipe(chat.locator('..'));await menu.click();await expect(chat).toHaveCount(0);
+});

@@ -10,3 +10,13 @@ export async function prepareMedia(file:File):Promise<InputAsset>{
  }finally{URL.revokeObjectURL(url);}
 }
 export function sketchImage(strokes:import('./types').Stroke[],snapshot?:string):Promise<string>{return new Promise((resolve,reject)=>{const c=document.createElement('canvas');c.width=1280;c.height=850;const ctx=c.getContext('2d')!;const draw=()=>{ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=5;for(const s of strokes){ctx.strokeStyle=s.color;ctx.beginPath();s.points.forEach((p,i)=>i?ctx.lineTo(p.x*c.width,p.y*c.height):ctx.moveTo(p.x*c.width,p.y*c.height));ctx.stroke();}resolve(c.toDataURL('image/jpeg',.85));};ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);if(snapshot){const img=new Image();img.onload=()=>{c.height=Math.round(c.width*img.naturalHeight/img.naturalWidth);ctx.drawImage(img,0,0,c.width,c.height);draw();};img.onerror=()=>reject(Error('스케치 기준 화면을 읽지 못했습니다.'));img.src=snapshot;}else draw();});}
+export async function frameColors(src:string){
+ const image=new Image();image.src=src;await image.decode();
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=24;const ctx=canvas.getContext('2d')!;ctx.drawImage(image,0,0,24,24);const pixels=ctx.getImageData(0,0,24,24).data;
+ const colors:string[]=[];
+ for(let y=0;y<3;y++)for(let x=0;x<3;x++){
+  const bins=new Map<number,number[]>();
+  for(let j=0;j<8;j++)for(let i=0;i<8;i++){const at=4*((y*8+j)*24+x*8+i),[r,g,b]=pixels.subarray(at,at+3);const key=(r>>5)*64+(g>>5)*8+(b>>5);const sum=bins.get(key)||[0,0,0,0];sum[0]++;sum[1]+=r;sum[2]+=g;sum[3]+=b;bins.set(key,sum);}
+  const first=[...bins.values()].sort((a,b)=>b[0]-a[0])[0];colors.push('#'+first.slice(1).map(n=>Math.round(n/first[0]).toString(16).padStart(2,'0')).join(''));
+ }return colors;
+}

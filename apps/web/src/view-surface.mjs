@@ -1,10 +1,12 @@
+import {surfaceUV} from './finish-texture.mjs';
 import {MeshPhysicalMaterial,ShaderChunk} from 'three';
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function prepareSurface(mesh,index,wire=false){
  const original=mesh.geometry;
  mesh.geometry=toCreasedNormals(original,Math.PI/4);
- if(mesh.geometry!==original)original.dispose();
+ surfaceUV(mesh.geometry);
+  if(mesh.geometry!==original)original.dispose();
  (Array.isArray(mesh.material)?mesh.material:[mesh.material]).forEach(material=>material.dispose());
  mesh.material=new MeshPhysicalMaterial({color:'#e4e8dd',roughness:.86,metalness:0,wireframe:wire,
   // Stable depth tie-break for coplanar faces; does not move or modify saved geometry.

@@ -5,7 +5,7 @@ import {ready,command,createFixture,savedCamera,versions} from './helpers';
 test('one menu and one request; no dimensions, separate modes or model importing',async({page})=>{
  await ready(page);await expect(page.locator('.viewer canvas')).toHaveCount(0);await expect(page.getByRole('button',{name:'메뉴',exact:true})).toBeVisible();await expect(page.locator('.floating-actions,.floating-view,.floating-tools,.floating-settings')).toHaveCount(0);
  expect(await page.locator('.full-viewport').boundingBox()).toEqual({x:0,y:0,width:1366,height:1024});await command(page,'요청');await expect(page.getByLabel('AI 요청')).toBeVisible();await expect(page.locator('input[type=number]')).toHaveCount(0);await expect(page.getByText(/직접 수치 조절|높이 지정|수정 방식|매스 생성/)).toHaveCount(0);
- await command(page,'라이브러리');await expect(page.getByLabel('GLB 가져오기')).toHaveCount(0);await expect(page.getByText('샘플',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:/새 모델|수정 지시/})).toHaveCount(0);
+ await command(page,'메뉴');await expect(page.getByRole('button',{name:'라이브러리'})).toHaveCount(0);await expect(page.getByLabel('GLB 가져오기')).toHaveCount(0);await expect(page.getByText('샘플',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:/새 모델|수정 지시/})).toHaveCount(0);
 });
 test('2-point keeps verticals upright, surface alignment points along face normal, sketch leaves live WebGL visible',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await ready(page);await createFixture(page);
