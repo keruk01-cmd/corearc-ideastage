@@ -42,7 +42,7 @@ export async function writeNote(id:string,note:Note,remoteStamp?:string){
    if(!remoteStamp&&hosted){
     if(!hasContent(note)&&!prior)return;
     if(prior&&note.updatedAt<prior.updatedAt)return;
-    if(prior&&note.text===prior.text&&note.stylePreset===prior.stylePreset&&note.snapshot===prior.snapshot&&JSON.stringify(note.camera)===JSON.stringify(prior.camera)&&note.aspect===prior.aspect&&JSON.stringify(note.strokes)===JSON.stringify(prior.strokes)&&JSON.stringify(note.views)===JSON.stringify(prior.views)&&JSON.stringify((note.assets||[]).map(a=>a.id))===JSON.stringify((prior.assets||[]).map(a=>a.id)))return;
+    if(prior&&JSON.stringify(note.exchanges)===JSON.stringify(prior.exchanges)&&note.text===prior.text&&note.stylePreset===prior.stylePreset&&note.snapshot===prior.snapshot&&JSON.stringify(note.camera)===JSON.stringify(prior.camera)&&note.aspect===prior.aspect&&JSON.stringify(note.strokes)===JSON.stringify(prior.strokes)&&JSON.stringify(note.views)===JSON.stringify(prior.views)&&JSON.stringify((note.assets||[]).map(a=>a.id))===JSON.stringify((prior.assets||[]).map(a=>a.id)))return;
    }
    store.put({...note,cloudStamp:remoteStamp||stamp(Date.parse(note.updatedAt)||Date.now())},id);changed=true;
   };
@@ -56,14 +56,6 @@ async function designs():Promise<IDBDatabase>{return new Promise((resolve,reject
 export function versionSummary(v:ModelVersion):ModelVersion {
  return {...v,referenceCount:v.assets?.reduce((n,a)=>n+a.frames.length,0)??v.referenceCount??0,assets:undefined,intent:{...v.intent,assets:undefined,views:undefined,snapshot:undefined}};
 }
-export async function referenceFrames(id:string,palettes?:Map<string,string[]>):Promise<string[]> {
- const db=await designs();
- return new Promise((resolve,reject)=>{
-  const tx=db.transaction('versions'),req=tx.objectStore('versions').get(id);
-  req.onsuccess=()=>resolve((req.result as ModelVersion|undefined)?.assets?.flatMap(a=>{a.palettes?.forEach((colors,i)=>{if(a.frames[i]&&colors.length===9)palettes?.set(a.frames[i],colors);});return a.frames;})||[]);
-  req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();
- });
-}
 export async function listVersions():Promise<ModelVersion[]>{const db=await designs();return new Promise((resolve,reject)=>{const tx=db.transaction('versions','readonly');const rows:ModelVersion[]=[];const request=tx.objectStore('versions').openCursor();request.onsuccess=()=>{const cursor=request.result;if(cursor){rows.push(versionSummary(cursor.value));cursor.continue();}else resolve(rows);};tx.onerror=()=>reject(tx.error);tx.oncomplete=()=>db.close();});}
 export async function publishVersion(version:ModelVersion){const db=await designs();return new Promise<void>((resolve,reject)=>{const tx=db.transaction('versions','readwrite');tx.objectStore('versions').add(version);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=tx.onabort=()=>{db.close();reject(tx.error);};});}
 
@@ -72,6 +64,14 @@ export async function listChatDrafts(){
  return new Promise<{id:string;title:string;updatedAt:string}[]>((resolve,reject)=>{
   const rows:{id:string;title:string;updatedAt:string}[]=[];
   const tx=db.transaction('notes');
+  const pending=tx.objectStore('notes').openCursor(IDBKeyRange.bound('followup:','followup:\uffff'));
+  const questions=new Map<string,{id:string;title:string;updatedAt:string}>();
+  pending.onsuccess=()=>{
+   const c=pending.result;if(!c)return;
+   const id=String(c.key).slice('followup:'.length),n=c.value as Note;
+   if((id==='create'||id.startsWith('chat:'))&&n.text)questions.set(id,{id,title:n.exchanges?.[0]?.request.slice(0,40)||n.text.slice(0,40),updatedAt:n.updatedAt});
+   c.continue();
+  };
   const legacy=tx.objectStore('notes').get('ai:create');
   legacy.onsuccess=()=>{const n=legacy.result as Note|undefined;if(n&&(n.text.trim()||n.assets?.length||n.strokes.length))rows.push({id:'create',title:n.text.trim().slice(0,40)||'첨부한 아이디어',updatedAt:n.updatedAt});};
   const cursor=tx.objectStore('notes').openCursor(IDBKeyRange.bound('ai:chat:','ai:chat:\uffff'));
@@ -83,7 +83,7 @@ export async function listChatDrafts(){
     rows.push({id:String(item.key).slice(3),title:note.text.trim().slice(0,40)||'첨부한 아이디어',updatedAt:note.updatedAt});
    item.continue();
   };
-  tx.oncomplete=()=>{db.close();resolve(rows);};
+  tx.oncomplete=()=>{db.close();resolve([...rows,...[...questions.values()].filter(q=>!rows.some(r=>r.id===q.id))]);};
   tx.onabort=()=>{db.close();reject(tx.error);};
  });
 }

@@ -1,3 +1,4 @@
+import {branchHistory,conversationTurns,modelReferences,questionAssets} from './model-context';
 import {referenceOutlines} from './reference-outline.mjs';
 import {startWorkspaceSync} from './workspace-sync';
 import {loadFinishes,storeFinishes} from './workspace-layout';
@@ -18,7 +19,7 @@ import ModelExport from './ModelExport';
 import VersionHistory,{chronologicalVersions} from './VersionHistory';
 import Markup from './Markup';
 import Install,{isIPad,isStandalone} from './Install';
-import {initialHostedChat,listChatDrafts,readNote,writeNote,listVersions,publishVersion,referenceFrames,versionSummary} from './storage';
+import {initialHostedChat,listChatDrafts,readNote,writeNote,listVersions,publishVersion,versionSummary} from './storage';
 import {useUpdates} from './useUpdates';
 import {versionSample} from './design';
 import {meshJob,importGLB} from './mesh';
@@ -158,6 +159,15 @@ export default function App(){
    candidate={signature:original.approvedCandidate.signature,plan:{status:'plan',summary:currentVersion.summary||'승인한 수정 모델',questions:[],edits:[],objects:currentVersion.meshes.map(m=>m.recipe),finishes}};
   }
   if(!candidate)return;try{const r=await studioFetch('/api/memory-save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(candidate)});if(!r.ok)throw Error();setToast('이 입력의 모델을 내 계정에 기억했습니다.');}catch{setError('모델 기억을 저장하지 못했습니다.');}};
+ const followupKey='followup:'+(selected||'create');
+ const [question,setQuestion]=useState({key:'',text:''});
+ useEffect(()=>{
+  let active=true;
+  const load=()=>readNote(followupKey).then(n=>{if(active)setQuestion({key:followupKey,text:n?.text||''});}).catch(()=>{});
+  const receive=(e:Event)=>{if((e as CustomEvent).detail===followupKey)void load();};
+  void load();window.addEventListener('ideastage-remote-note',receive);
+  return()=>{active=false;window.removeEventListener('ideastage-remote-note',receive);};
+ },[followupKey]);
  const stopGeneration=()=>{if(job){job.controller.abort();job.label='생성 중지 중…';redrawJobs();}};
  const aiProduce=async(input:AIInput)=>{if(jobs.current.has(chatKey))return;const controller=new AbortController();
  const task={controller,label:'',estimate:'',start:Date.now(),committing:false};jobs.current.set(chatKey,task);
@@ -169,12 +179,12 @@ export default function App(){
  const signal=controller.signal;let ticket:string|undefined;const revise=!!sourceSample;setWorkLabel('입력과 참고 자료 준비 중…');setError('');try{
   if(input.scanHeight&&input.assets[0]?.outlines){progress('mesh','회전 실루엣으로 외형 복원 중…');const output=await meshJob({type:'turntable',frames:input.assets[0].outlines,height:input.scanHeight},signal);signal.throwIfAborted();task.committing=true;progress('save','모델 저장 중…');await commitVersion({...output,id:crypto.randomUUID(),draftId:selected||'create',title:input.prompt.trim().slice(0,40)||'회전 영상 복원',createdAt:new Date().toISOString(),source:'turntable-hull',intent:{...empty(),text:input.prompt},assets:input.assets,summary:'회전 실루엣의 외형 근사 · 투영 윤곽 일치도 '+Math.round((output.agreement||0)*100)+'% · 기준 높이 '+input.scanHeight+' m'},{},task.start);outcome='scan';return;}
   const meshes=revise?await currentMeshes():[];
-  const palettes=new Map<string,string[]>();for(const asset of input.assets)asset.palettes?.forEach((colors,i)=>{if(asset.frames[i]&&colors.length===9)palettes.set(asset.frames[i],colors);});
-  const images=[...new Set(input.images)];const seen=new Set<string>();let ancestor=currentVersion;
-  while(ancestor&&images.length<48&&!seen.has(ancestor.id)){seen.add(ancestor.id);const frames=(ancestor.referenceCount===0?[]:await referenceFrames(ancestor.id,palettes)).filter(f=>!images.includes(f));const count=Math.min(48-images.length,frames.length);for(let i=0;i<count;i++)images.push(frames[Math.round(i*(frames.length-1)/Math.max(1,count-1))]);ancestor=versions.find(v=>v.id===ancestor?.parent);}
-  while(images.reduce((n,f)=>n+f.length,0)>10*1024*1024){const candidates=images.filter(f=>!input.assets.some(a=>a.strokes?.length&&a.frames.includes(f)));if(!candidates.length)throw Error("스케치 첨부 용량을 줄여 주세요.");images.splice(images.indexOf(candidates[Math.floor(candidates.length/2)]),1);}
+  const followup=await readNote(followupKey),pending=followup?.exchanges||[];
+  const branch=branchHistory(currentVersion,versions);
+  const conversation=conversationTurns(branch,pending);
+  const {images,palettes,sketchViews}=await modelReferences(input.images,input.assets,followup?.assets||[],branch);
   setEstimated(timeRange(input.model,input.effort,images.length));const started=performance.now();
-  signal.throwIfAborted();const payload={designRules:3,supportsFacade:true,prompt:input.prompt,effort:input.effort,outlineHints:referenceOutlines(input.assets,images),stylePreset:input.stylePreset,images,framePalettes:await Promise.all(images.map(image=>palettes.get(image)??frameColors(image))),sketchViews:input.assets.filter(a=>a.camera).map(a=>({image:images.indexOf(a.frames[0])+1,camera:a.camera,aspect:a.aspect,colors:[...new Set(a.strokes?.map(s=>s.color))]})).filter(v=>v.image>0),current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,finish:materials[m.id]||materials.all||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null};
+  signal.throwIfAborted();const payload={designRules:3,supportsFacade:true,prompt:input.prompt,effort:input.effort,outlineHints:referenceOutlines(input.assets,images),stylePreset:input.stylePreset,images,framePalettes:await Promise.all(images.map(image=>palettes.get(image)??frameColors(image))),conversation,sketchViews,current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,finish:materials[m.id]||materials.all||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null};
   const startJob=(recovery=false)=>studioFetch(hosted?'/api/model-start':'/api/model-plan',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','x-ideastage-model':input.model,'x-ideastage-chat':currentVersion?.draftId||groups.find(g=>g.ids.has(selected))?.chatId||selected||'create'},signal:hosted?AbortSignal.timeout(45000):signal,body:JSON.stringify({...payload,requestId:crypto.randomUUID(),effort:recovery?'low':payload.effort})});
   let signature='',reused=false,cached=null;
   if(hosted&&!revise){
@@ -192,10 +202,17 @@ export default function App(){
    if(hosted&&r.status===202){ticket=(await r.json()).ticket;if(!ticket)throw Error('작업 번호를 받지 못했습니다.');progress('queue','AI 작업 상태 확인 중…');r=await pollJob(ticket,signal,onState);}
   }
   signal.throwIfAborted();if(!reused&&phase==='submit')progress('plan','AI 형상 계획 수신 중…');const result=await readModelResponse(r,event=>setWorkLabel(event.phase==='receiving'?`형상 정보 받는 중 · ${(event.characters||0).toLocaleString()}자`:event.phase==='validating'?'형상 계획 검증 중…':'AI가 3D 형태를 해석 중…'));
-  if(result.plan.status!=='plan')throw Error(result.plan.questions?.join('\n')||result.plan.summary||'이 형상은 아직 지원하지 않습니다.');
+  if(result.plan.status==='needs_clarification'){
+   const text=result.plan.questions?.find((q:string)=>q.trim())||result.plan.summary;
+   const exchanges=conversationTurns([], [...pending,{request:input.prompt,question:text}]);
+   await writeNote(followupKey,{...empty(),text,exchanges,assets:questionAssets(input.assets,followup?.assets||[],input.prompt,images),updatedAt:new Date().toISOString()});
+   if(visible.current===selected)setQuestion({key:followupKey,text});
+   outcome='clarification';return 'question' as const;
+  }
+  if(result.plan.status!=='plan')throw Error(result.plan.summary||'이 형상은 아직 지원하지 않습니다.');
   progress('mesh','3D 메시 생성·검증 중…');const meshStarted=performance.now();const output=await meshJob({type:'plan',plan:result.plan,meshes,target:'all'},signal);
-  const v:ModelVersion={...output,...(signature?{approvedCandidate:{signature,plan:result.plan}}:{}),id:crypto.randomUUID(),draftId:!revise?(selected||'create'):undefined,parent:revise?selected:undefined,title:revise?sourceSample!.title:(input.prompt.trim().slice(0,40)||'아이디어'),createdAt:new Date().toISOString(),source:(reused||result.provenance?.provider==='openai')?'ai-mesh':'test-fixture',intent:{...(revise?structuredClone(note):empty()),text:input.prompt,stylePreset:input.stylePreset,strokes:revise?structuredClone(note.strokes):input.strokes},assets:input.assets,provenance:{...result.provenance,timing:{...result.provenance?.timing,meshMs:Math.round(performance.now()-meshStarted)}},summary:result.plan.summary};
-  signal.throwIfAborted();task.committing=true;progress("save","모델 저장 중…");await commitVersion(v,{...materials,...Object.fromEntries((result.plan.finishes||[]).map((item:any)=>[item.id,item.finish]))},task.start);outcome=reused?"reused":"done";if(!reused)recordTime(input.model,input.effort,images.length,(performance.now()-started)/1000);
+  const v:ModelVersion={...output,...(signature?{approvedCandidate:{signature,plan:result.plan}}:{}),id:crypto.randomUUID(),draftId:!revise?(selected||'create'):undefined,parent:revise?selected:undefined,title:revise?sourceSample!.title:((pending[0]?.request||input.prompt).trim().slice(0,40)||'아이디어'),createdAt:new Date().toISOString(),source:(reused||result.provenance?.provider==='openai')?'ai-mesh':'test-fixture',intent:{...(revise?structuredClone(note):empty()),text:input.prompt,exchanges:pending,stylePreset:input.stylePreset,strokes:revise?structuredClone(note.strokes):input.strokes},assets:[...input.assets.map(a=>({...a,instruction:followup?.assets?.find(b=>a.frames[0]===b.frames[0])?.instruction??a.instruction})),...(followup?.assets||[]).filter(a=>!input.assets.some(b=>a.frames[0]===b.frames[0]))],provenance:{...result.provenance,timing:{...result.provenance?.timing,meshMs:Math.round(performance.now()-meshStarted)}},summary:result.plan.summary};
+  signal.throwIfAborted();task.committing=true;progress("save","모델 저장 중…");await commitVersion(v,{...materials,...Object.fromEntries((result.plan.finishes||[]).map((item:any)=>[item.id,item.finish]))},task.start);if(pending.length){await writeNote(followupKey,{...empty(),updatedAt:new Date().toISOString()});}outcome=reused?"reused":"done";if(!reused)recordTime(input.model,input.effort,images.length,(performance.now()-started)/1000);
  }catch(e){if(signal.aborted){outcome='cancelled';const confirmed=!ticket||await cancelJob(ticket);ticket=undefined;if(!confirmed)setError('중지 요청을 서버에서 확인하지 못했습니다. 이 결과는 적용되지 않습니다.');else setToast('생성을 중지했습니다.');}else setError(e instanceof Error?e.message:'AI 생성에 실패했습니다.');}finally{track('finished');if(hosted)void studioFetch('/api/timing',{method:'POST',headers:{'Content-Type':'application/json','x-ideastage-model':input.model},body:JSON.stringify({id:crypto.randomUUID(),effort:input.effort,outcome,stages:Object.fromEntries(Object.entries(stages).map(([k,v])=>[k,Math.round(v)])),total:Math.round(performance.now()-began)})}).catch(()=>{});if(ticket)void jobRequest('release',ticket).catch(()=>{});jobs.current.delete(chatKey);redrawJobs();}};
  const commitVersion=async(v:ModelVersion,finish:Finishes,start:number)=>{v.finishes=finish;await publishVersion(v);if(hosted)window.dispatchEvent(new Event('ideastage-local-change'));setRedoVersions(old=>({...old,[selected]:v.id}));setToast("모델 생성 완료 · "+Math.max(1,Math.round((Date.now()-start)/1000))+"초 소요");playCompletion();setVersions(old=>[...old,versionSummary(v)]);if(visible.current!==selected||document.hidden){setUnread(old=>[...new Set([...old,chatKey])]);if(visible.current!==selected)return;}visible.current=v.id;setMarking(false);setMeasuring(false);setPanel(null);setReady(false);setSelected(v.id);localStorage.setItem(workspaceKey('ideation-last-model'),v.id);setDirty(false);setNote(empty());};
  return <main className="canvas-app" data-theme={dark?"dark":"light"}>
@@ -228,7 +245,7 @@ export default function App(){
   </section>}
   <section className={"chat-dock glass"+(folded?" folded":"")} aria-label="모델 대화 입력" hidden={marking}>
    <button className="fold-chat" aria-label={folded?"채팅 열기":"접기"} aria-expanded={!folded} onClick={()=>setFolded(!folded)}>{folded?<MessageCircle/>:<ChevronDown/>}</button><div hidden={folded}>
-   {workspaceReady&&<AIComposer onHistory={()=>setPanel("chatHistory")} stopGeneration={job&&!job.committing&&!job.controller.signal.aborted?stopGeneration:undefined} progress={busy?[workLabel,estimated,elapsed+"초 경과"].filter(Boolean).join(" · "):""} key={selected||'create'} context={selected||'create'} intent={sourceSample?note:undefined} busy={busy} onSubmit={aiProduce} onError={setError} onActivity={setMediaBusy} onDraftChange={setInputDirty} onSketch={sourceSample?startMarkup:undefined} onRemoveSketch={index=>{if(index!==undefined&&index>=0){edit({views:note.views?.filter((_,i)=>i!==index)});return;}edit({strokes:[],snapshot:undefined,camera:undefined,aspect:undefined});setRedo([]);}}/>}</div>
+   {workspaceReady&&<AIComposer question={question.key===followupKey?question.text:''} onHistory={()=>setPanel("chatHistory")} stopGeneration={job&&!job.committing&&!job.controller.signal.aborted?stopGeneration:undefined} progress={busy?[workLabel,estimated,elapsed+"초 경과"].filter(Boolean).join(" · "):""} key={selected||'create'} context={selected||'create'} intent={sourceSample?note:undefined} busy={busy} onSubmit={aiProduce} onError={setError} onActivity={setMediaBusy} onDraftChange={setInputDirty} onSketch={sourceSample?startMarkup:undefined} onRemoveSketch={index=>{if(index!==undefined&&index>=0){edit({views:note.views?.filter((_,i)=>i!==index)});return;}edit({strokes:[],snapshot:undefined,camera:undefined,aspect:undefined});setRedo([]);}}/>}</div>
   </section>
   {error&&<div className="floating-alert glass" role="alert"><span>{error}</span><button aria-label="오류 닫기" onClick={()=>setError('')}><X size={18}/></button></div>}
   {install&&<Install close={()=>{setInstall(false);sessionStorage.setItem('installation-intro-dismissed','1');}}/>}
