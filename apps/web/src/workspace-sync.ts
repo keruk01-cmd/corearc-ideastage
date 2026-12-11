@@ -151,5 +151,5 @@ export function startWorkspaceSync(events:Events){
  const interval=setInterval(visible,30000);
  window.addEventListener('focus',visible);window.addEventListener('online',schedule);window.addEventListener('ideastage-local-change',schedule);
  document.addEventListener('visibilitychange',visible);void sync();
- return {open,restoreVersion:async(id:string)=>{const row=manifest.get('version:'+id);if(row)await restore(row);},stop:()=>{window.removeEventListener('ideastage-sync-now',retry);controller.abort();clearTimeout(timer);clearInterval(interval);window.removeEventListener('focus',visible);window.removeEventListener('online',schedule);window.removeEventListener('ideastage-local-change',schedule);document.removeEventListener('visibilitychange',visible);}};
+ return {open,restoreNote:async(id:string)=>{const row=manifest.get('note:'+id);if(row)await restore(row);},restoreVersion:async(id:string)=>{const row=manifest.get('version:'+id);if(row)await restore(row);},stop:()=>{window.removeEventListener('ideastage-sync-now',retry);controller.abort();clearTimeout(timer);clearInterval(interval);window.removeEventListener('focus',visible);window.removeEventListener('online',schedule);window.removeEventListener('ideastage-local-change',schedule);document.removeEventListener('visibilitychange',visible);}};
 }

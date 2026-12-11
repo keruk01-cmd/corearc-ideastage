@@ -1,15 +1,18 @@
+import ModelReview from './ModelReview';
+import {reviewDocument} from './model-review';
 import {branchHistory,conversationTurns,modelReferences,questionAssets} from './model-context';
+import {requestedMassHeight} from './sketch-mass.mjs';
 import {referenceOutlines} from './reference-outline.mjs';
 import type {Directory} from './workspace-directory';
 import {startWorkspaceSync} from './workspace-sync';
-import {loadFinishes,storeFinishes} from './workspace-layout';
+import {projectGuidance,loadFinishes,storeFinishes} from './workspace-layout';
 import {cancelJob,pollJob,jobRequest} from './model-job';
 import {playCompletion} from './completion';
 import {timeRange,recordTime} from './time-estimate';
 import {InkColor} from './ColorSpectrum';
 import {frameColors} from './media';
 import {workspaceKey,studioFetch,hosted} from './hosted';
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {ChevronDown,MessageCircle,SquarePen,Menu,Upload,X,Undo2,Redo2,Settings2,Check,Box} from 'lucide-react';
 import ChatProjects from './ChatProjects';
 import {chatGroups} from './chatGroups';
@@ -55,6 +58,7 @@ export default function App(){
  const [workspaceReady,setWorkspaceReady]=useState(!hosted);
  const [directory,setDirectory]=useState<Directory|null>(null);
  const sync=useRef<ReturnType<typeof startWorkspaceSync>|null>(null);
+ const restoreReview=useCallback(async(key:string)=>{await sync.current?.restoreNote(key);},[]);
  const selectionSequence=useRef(0),[opening,setOpening]=useState(false);
  const [syncStatus,setSyncStatus]=useState('계정 동기화 대기 중');
  useEffect(()=>{
@@ -188,6 +192,15 @@ export default function App(){
  const onState=(queued:boolean)=>progress(queued?'queue':'plan',queued?'AI 대기열에서 대기 중…':'AI 형상 계획 생성 중…');
  const setWorkLabel=(label:string)=>{task.label=label;redrawJobs();};const setEstimated=(estimate:string)=>{task.estimate=estimate;redrawJobs();};
  const signal=controller.signal;let ticket:string|undefined;const revise=!!sourceSample;setWorkLabel('입력과 참고 자료 준비 중…');setError('');try{
+  if(input.footprintAspect&&!revise){
+   progress('mesh','스케치 윤곽으로 매스 생성 중…');
+   const output=await meshJob({type:'sketch-mass',strokes:input.strokes,aspect:input.footprintAspect},signal);
+   signal.throwIfAborted();task.committing=true;progress('save','평면 매스 저장 중…');
+   await commitVersion({...output,id:crypto.randomUUID(),draftId:selected||'create',title:'스케치 평면 매스',createdAt:new Date().toISOString(),
+    source:'sketch-mass',intent:{...empty(),text:'스케치 평면을 매스로 만들기',strokes:input.strokes,aspect:input.footprintAspect},
+    assets:input.assets,summary:'그린 평면 윤곽으로 만든 매스 · 가정한 긴 변 20 m, 높이 3 m'}, {},task.start);
+   outcome='sketch-mass';return;
+  }
   if(input.scanHeight&&input.assets[0]?.outlines){progress('mesh','회전 실루엣으로 외형 복원 중…');const output=await meshJob({type:'turntable',frames:input.assets[0].outlines,height:input.scanHeight},signal);signal.throwIfAborted();task.committing=true;progress('save','모델 저장 중…');await commitVersion({...output,id:crypto.randomUUID(),draftId:selected||'create',title:input.prompt.trim().slice(0,40)||'회전 영상 복원',createdAt:new Date().toISOString(),source:'turntable-hull',intent:{...empty(),text:input.prompt},assets:input.assets,summary:'회전 실루엣의 외형 근사 · 투영 윤곽 일치도 '+Math.round((output.agreement||0)*100)+'% · 기준 높이 '+input.scanHeight+' m'},{},task.start);outcome='scan';return;}
   const meshes=revise?await currentMeshes():[];
   const followup=await readNote(followupKey),pending=followup?.exchanges||[];
@@ -204,10 +217,25 @@ export default function App(){
    parent=known.get(parent)?.parent;
   }
   const branch=branchHistory(currentVersion,[...known.values()]);
+  const height=revise&&branch[0]?.source==='sketch-mass'&&!pending.length&&!followup?.text&&!input.assets.length&&!input.images.length&&meshes.length===1&&meshes[0].recipe?.kind==='extrude'&&meshes[0].recipe.rotation[0]===0&&meshes[0].recipe.rotation[2]===0?requestedMassHeight(input.prompt):undefined;
+  if(height&&currentVersion){
+   progress('mesh','평면을 유지하며 높이 변경 중…');
+   const output=await meshJob({type:'transform',meshes,change:{target:meshes[0].id,operation:'height',value:height}},signal);
+   signal.throwIfAborted();task.committing=true;progress('save','수정 버전 저장 중…');
+   await commitVersion({...output,id:crypto.randomUUID(),parent:currentVersion.id,title:currentVersion.title,createdAt:new Date().toISOString(),
+    source:'sketch-mass-edit',intent:{...empty(),text:input.prompt},summary:'평면 윤곽 유지 · 높이 '+height/1000+' m'},materials,task.start);
+   outcome='sketch-mass';return;
+  }
   const conversation=conversationTurns(branch,pending);
   const {images,imageOrigins,palettes,sketchViews}=await modelReferences(input.images,input.assets,followup?.assets||[],branch);
   setEstimated(timeRange(input.model,input.effort,images.length));const started=performance.now();
-  signal.throwIfAborted();const payload={designRules:3,supportsFacade:true,prompt:input.prompt,effort:input.effort,outlineHints:referenceOutlines(input.assets,images),stylePreset:input.stylePreset,images,framePalettes:await Promise.all(images.map(image=>palettes.get(image)??frameColors(image))),conversation,pendingTurnCount:Math.min(pending.length,conversation.length),imageOrigins,sketchViews,current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,finish:materials[m.id]||materials.all||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null};
+  signal.throwIfAborted();const guidance=projectGuidance(chatKey);
+  let versionFeedback='';
+  if(currentVersion){
+   const key='review:'+currentVersion.id;
+   await restoreReview(key);versionFeedback=(await readNote(key))?.text||'';
+  }
+  const payload={...(versionFeedback?{versionFeedback}:{}),...(guidance?{projectGuidance:guidance}:{}),designRules:3,supportsFacade:true,prompt:input.prompt,effort:input.effort,outlineHints:referenceOutlines(input.assets,images),stylePreset:input.stylePreset,images,framePalettes:await Promise.all(images.map(image=>palettes.get(image)??frameColors(image))),conversation,pendingTurnCount:Math.min(pending.length,conversation.length),imageOrigins,sketchViews,current:meshes.map(m=>({id:m.id,name:m.name,recipe:m.recipe||null,finish:materials[m.id]||materials.all||null,bounds:objects.find(o=>o.id===m.id)?.bounds})),target:'all',selectedHint:revise?target:null,camera:revise?note.camera:null};
   const startJob=(recovery=false)=>studioFetch(hosted?'/api/model-start':'/api/model-plan',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','x-ideastage-model':input.model,'x-ideastage-chat':currentVersion?.draftId||groups.find(g=>g.ids.has(selected))?.chatId||selected||'create'},signal:hosted?AbortSignal.timeout(45000):signal,body:JSON.stringify({...payload,requestId:crypto.randomUUID(),effort:recovery?'low':payload.effort})});
   let signature='',reused=false,cached=null;
   if(hosted&&!revise){
@@ -253,7 +281,7 @@ export default function App(){
    {menu&&<nav aria-label="작업 메뉴" className="menu-content">
     <button className="new-chat" disabled={mediaBusy&&!busy} onClick={()=>void choose('chat:'+crypto.randomUUID())}><SquarePen size={18}/>새 채팅</button>
     {hosted&&(opening||syncStatus!=='계정 동기화 완료')&&<p className="context-note" role="status">{opening?'선택한 채팅을 불러오는 중…':!directory&&syncStatus==='계정 동기화 중…'?'서버에서 채팅 목록을 불러오는 중…':syncStatus}{syncStatus.includes('재시도')&&<button onClick={()=>window.dispatchEvent(new Event('ideastage-sync-now'))}>다시 시도</button>}</p>}
-    <ChatProjects unread={unread} chats={chats} disabled={mediaBusy&&!busy} choose={choose}/>
+    <ChatProjects revision={currentVersion?.parent?{chat:chatKey,text:currentVersion.intent.text.trim()}:undefined} unread={unread} chats={chats} disabled={mediaBusy&&!busy} choose={choose}/>
     <div className="menu-grid">{hosted&&(currentVersion?.approvedCandidate||rememberCorrection)&&<button onClick={()=>void rememberModel()}>{rememberCorrection?'원래 입력에 수정 결과 기억':'이 입력의 모델 기억'}</button>}
      <button onClick={()=>open('export')} disabled={!ready||busy}><Upload/>내보내기</button>
      <button aria-label="앱 정보와 업데이트" onClick={()=>open('settings')}><Settings2/>설정</button>
@@ -267,6 +295,12 @@ export default function App(){
 
    {panel==='library'&&<><button className="secondary wide" onClick={()=>void choose('').then(()=>setPanel(null))}>빈 작업 열기</button>{chronologicalVersions(versions).reverse().map(v=><button className="library-row" key={v.id} onClick={()=>void choose(v.id)}><Box size={20}/><span>{v.title}<small>{new Date(v.createdAt).toLocaleString('ko-KR')}</small></span>{selected===v.id&&<Check size={17}/>}</button>)}</>}
    {(panel==='history'||panel==='chatHistory')&&<VersionHistory versions={panel==='history'?versions:versions.filter(v=>groups.find(g=>g.ids.has(selected))?.ids.has(v.id))} selected={selected} onChoose={id=>void choose(id)}/>}
+   {(panel==='chatHistory'||panel==='history')&&currentVersion&&<ModelReview key={currentVersion.id} id={currentVersion.id} restore={restoreReview} document={()=>reviewDocument(currentVersion.id,async id=>{
+    await sync.current?.restoreVersion(id);
+    const key='review:'+id;await restoreReview(key);
+    const version=await fullVersion(id);if(!version)return;
+    return {version,feedback:(await readNote(key))?.text||''};
+   },projectGuidance(chatKey))}/>}
    {panel==='export'&&sourceSample&&<><ModelExport key={selected+JSON.stringify(materials)} title={sourceSample.title} meshes={async()=>(await currentMeshes()).map(m=>{const f=materials[m.id]||materials.all;return f?{...m,finish:{...finishPresets[f.kind],...f}}:m;})}/></>}
    {panel==='settings'&&<><label className="setting-row">화면 모드<select value={dark?'dark':'light'} onChange={e=>{setDark(e.target.value==='dark');localStorage.setItem('ideastage-display',e.target.value);}}><option value="light">라이트</option><option value="dark">다크</option></select></label><button className="setting-row" onClick={()=>setPanel('history')}>버전 이력</button><ChatGPTConnection busy={busy||mediaBusy}/><button className="setting-row" aria-pressed={shadows} onClick={()=>setShadows(!shadows)}>그림자 {shadows?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setGrid(!grid)}>그리드 {grid?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setHuman(!human)}>인체 기준 {human?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setWire(!wire)}>와이어프레임 {wire?'켜짐':'꺼짐'}</button><button className="setting-row" onClick={()=>setInstall(true)}>홈 화면에 설치</button><button className="secondary wide" disabled={update.status==='available'&&(anyBusy||dirty||marking||inputDirty||mediaBusy)} onClick={()=>void (update.status==='available'?update.apply():update.check())}>{update.status==='available'?'업데이트 적용':'업데이트 확인'}</button><p className="context-note">{update.status==='current'?'최신 버전':update.status==='offline'?'오프라인':update.status==='error'?'업데이트 확인 실패':update.status==='available'?'업데이트 대기':'업데이트 확인 중'}</p><p className="context-note" role="status">{hosted?syncStatus:'작업은 이 기기에 저장됩니다.'}</p>{hosted&&<button className="secondary wide" onClick={()=>window.dispatchEvent(new Event('ideastage-sync-now'))}>지금 동기화</button>}</>}
   </section>}

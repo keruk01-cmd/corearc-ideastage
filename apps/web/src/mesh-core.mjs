@@ -113,7 +113,14 @@ export function transformMeshes(meshes,change){
   if(change.operation==='scale')mat.makeScale(change.value,change.value,change.value);
   if(change.operation==='rotate')mat.makeTranslation(center.x,0,center.z).multiply(new T.Matrix4().makeRotationY(change.value*Math.PI/180)).multiply(new T.Matrix4().makeTranslation(-center.x,0,-center.z));
   if(change.operation.startsWith('move'))mat.makeTranslation(change.operation==='moveX'?change.value/1000:0,change.operation==='moveZ'?change.value/1000:0,change.operation==='moveY'?-change.value/1000:0);
-  return validateMeshes(meshes.map(m=>{if(!selected.includes(m))return structuredClone(m);if(change.operation==='scale'&&m.recipe){const r=structuredClone(m.recipe),scaled=a=>a.map(n=>n*change.value);r.size=scaled(r.size);r.position=scaled(r.position);if(r.kind==="facade")r.frameWidth*=change.value;else if(r.profile)r.profile=r.profile.map(scaled);if(r.sections)r.sections=r.sections.map(section=>({height:section.height*change.value,points:section.points.map(scaled)}));return compileObject(r);}const positions=[];for(let i=0;i<m.positions.length;i+=3)positions.push(...new T.Vector3().fromArray(m.positions,i).applyMatrix4(mat).toArray());return {...structuredClone(m),positions,recipe:undefined};}));
+  return validateMeshes(meshes.map(m=>{if(!selected.includes(m))return structuredClone(m);
+    // A vertical extrusion can change height without losing its editable footprint.
+    if(change.operation==='height'&&selected.length===1&&m.recipe?.kind==='extrude'&&m.recipe.rotation[0]===0&&m.recipe.rotation[2]===0){
+      const recipe=structuredClone(m.recipe);
+      recipe.size[1]=change.value/1000;
+      return {...m,...compileObject(recipe)};
+    }
+    if(change.operation==='scale'&&m.recipe){const r=structuredClone(m.recipe),scaled=a=>a.map(n=>n*change.value);r.size=scaled(r.size);r.position=scaled(r.position);if(r.kind==="facade")r.frameWidth*=change.value;else if(r.profile)r.profile=r.profile.map(scaled);if(r.sections)r.sections=r.sections.map(section=>({height:section.height*change.value,points:section.points.map(scaled)}));return compileObject(r);}const positions=[];for(let i=0;i<m.positions.length;i+=3)positions.push(...new T.Vector3().fromArray(m.positions,i).applyMatrix4(mat).toArray());return {...structuredClone(m),positions,recipe:undefined};}));
 }
 
 export function applyPlan(plan,current=[],target='all'){

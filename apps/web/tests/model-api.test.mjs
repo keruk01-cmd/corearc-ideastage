@@ -5,17 +5,57 @@ import {localDatabase} from '../server/local-runtime.mjs';
 const request=(id=crypto.randomUUID(),extra={})=>new Request('https://test.local/api/model-plan',{method:'POST',headers:{'content-type':'application/json',origin:'https://test.local','oai-authenticated-user-id':'tester',...extra},body:JSON.stringify({requestId:id,prompt:'모델 생성',images:[],current:[],target:'all'})});
 const plan={status:'plan',summary:'테스트 fixture · AI 아님',questions:[],objects:[{id:'one',name:'one',kind:'box',size:[1,1,1],position:[0,.5,0],rotation:[0,0,0],profile:[],sections:[]}],edits:[]};
 function db(){return localDatabase(':memory:');}
+test('a standalone uploaded sketch uses the attachment without web search or precedent injection',async()=>{
+ const DB=db();
+ try{
+  const r=request();
+  const body={...await r.clone().json(),prompt:'',images:['data:image/png;base64,AA=='],designRules:3};
+  const result=await handleAPI(new Request(r,{body:JSON.stringify(body)}),{DB,OPENAI_API_KEY:'fixture'},{fetchImpl:async(_,options)=>{
+   const payload=JSON.parse(options.body);
+   assert.equal(payload.tools,undefined);
+   assert.equal(payload.input[0].content[1].type,'input_image');
+   assert.doesNotMatch(payload.input[0].content[0].text,/archiveLeads/);
+   assert.match(payload.instructions,/match its level of abstraction/);
+   return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]});
+  }});
+  assert.equal(result.status,200);
+ }finally{DB.close();}
+});
+test('named comparisons receive the reviewed archive locators and still need retrieved evidence',async()=>{
+ const DB=db();
+ try{
+  for(const [prompt,expected] of [['스튜디오 알토 스케치와 실물 비교',true],['스튜디오 알토 느낌으로 새 정원 설계',false],['compare a terraced house',false]]){
+   const body={requestId:crypto.randomUUID(),prompt,images:[],current:[],target:'all',designRules:3};
+   const req=new Request('https://test.local/api/model-plan',{method:'POST',headers:{origin:'https://test.local','content-type':'application/json','oai-authenticated-user-id':'tester'},body:JSON.stringify(body)});
+   let payload;
+   const result=await handleAPI(req,{DB,OPENAI_API_KEY:'fixture'},{fetchImpl:async(url,options)=>{
+    payload=JSON.parse(options.body);
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]});
+   }});
+   const context=JSON.parse(payload.input[0].content[0].text.split('): ')[1]);
+   if(expected){
+    assert.equal(context.archiveLeads[0].title,'Studio Aalto');
+    assert.equal(context.archiveLeads[0].sketch,'3');
+    assert.equal(payload.tool_choice,'required');
+    assert.equal((await result.json()).code,'research_missing');
+   }else{
+    assert.equal(context.archiveLeads,undefined);
+    assert.equal(result.status,200);
+   }
+  }
+ }finally{DB.close();}
+});
 test('ChatGPT plan uses SSE without unsupported output cap and validates completed plan',async()=>{const DB=db();try{const r=await handleAPI(request(),{DB,OPENAI_API_KEY:'fixture-oauth-token',CHATGPT_PLAN:true,OPENAI_MODEL:'fixture-model'},{fetchImpl:async(url,options)=>{const body=JSON.parse(options.body);assert.equal(body.stream,true);assert.equal(body.store,false);assert.equal(body.model,'fixture-model');assert.ok(!('max_output_tokens' in body));return new Response('data: '+JSON.stringify({type:'response.completed',response:{status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]}})+'\n\n');}});assert.equal(r.status,200);assert.deepEqual((await r.json()).plan,plan);}finally{DB.close();}});
 test('authentication, same origin and missing key fail before provider calls',async()=>{let count=0;const options={fetchImpl:async()=>{count++;throw Error();}},env={};const r=request();r.headers.delete('oai-authenticated-user-id');assert.equal((await handleAPI(r,env,options)).status,401);assert.equal((await handleAPI(request(undefined,{origin:'https://evil.local'}),env,options)).status,403);assert.equal((await handleAPI(request(),env,options)).status,503);assert.equal(count,0);});
 test('input boundaries and selection scope enforced server-side',()=>{assert.throws(()=>validateInput({requestId:'x',prompt:'a'}));assert.throws(()=>validatePlan({...plan,objects:[],edits:[{target:'other',operation:'scale',value:2,object:null}]},{current:[{id:'one'}],target:'one'}));});
 
-test('style presets are allowlisted and passed as context without replacing the prompt',async()=>{
- const input={requestId:crypto.randomUUID(),prompt:'keep this prompt',images:[],current:[],target:'all',stylePreset:'organic'};
- assert.equal(validateInput(input).stylePreset,'organic');assert.throws(()=>validateInput({...input,stylePreset:'untrusted style instruction'}));
+test('project feedback and style are bounded context and the latest instruction stays separate',async()=>{
+ const input={requestId:crypto.randomUUID(),prompt:'keep this prompt',images:[],current:[],target:'all',stylePreset:'organic',projectGuidance:'Keep the courtyard open'};
+ assert.equal(validateInput({...input,projectGuidance:'x'.repeat(1000)}).projectGuidance.length,800);assert.equal(validateInput(input).stylePreset,'organic');assert.throws(()=>validateInput({...input,stylePreset:'untrusted style instruction'}));
  const DB=db();try{
   const r=request();const req=new Request(r,{body:JSON.stringify(input)});
   const result=await handleAPI(req,{DB,OPENAI_API_KEY:'test-double'},{fetchImpl:async(_,options)=>{
-   const body=JSON.parse(options.body),text=body.input[0].content[0].text;assert.equal(body.input.at(-1).content[0].text,'keep this prompt');assert.ok(text.includes('organic'));
+   const body=JSON.parse(options.body),text=body.input[0].content[0].text;assert.equal(body.input.at(-1).content[0].text,'keep this prompt');assert.ok(text.includes('organic'));assert.ok(text.includes(input.projectGuidance));assert.ok(body.instructions.includes('latest request'));
    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}]});
   }});assert.equal(result.status,200);
  }finally{DB.close();}

@@ -1,0 +1,305 @@
+[
+  {
+    "practice": "Tadao Ando",
+    "title": "Church of the Light",
+    "ko": "빛의 교회",
+    "url": "https://www.archdaily.com/101260/ad-classics-church-of-the-light-tadao-ando",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/101260/ad-classics-church-of-the-light-tadao-ando/5037f3b828ba0d599b000648-ad-classics-church-of-the-light-tadao-ando-drawings",
+    "comparisonSource": "https://www.archdaily.com/101260/ad-classics-church-of-the-light-tadao-ando/5037f3cd28ba0d599b00064c-ad-classics-church-of-the-light-tadao-ando-photo",
+    "observation": "벽을 가르는 빛의 틈은 벽 두께를 관통한다. 교차하는 선을 벽 앞에 돌출시키면 틈이 닫힌다."
+  },
+  {
+    "practice": "Tadao Ando",
+    "title": "Koshino House",
+    "ko": "고시노 주택",
+    "url": "https://www.archdaily.com/161522/ad-classics-koshino-house-tadao-ando",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/161522/ad-classics-koshino-house-tadao-ando/5107fc2fb3fc4b27200000bb-ad-classics-koshino-house-tadao-ando-elevation",
+    "comparisonSource": "https://www.archdaily.com/161522/ad-classics-koshino-house-tadao-ando/5107fc47b3fc4b27200000c1-ad-classics-koshino-house-tadao-ando-photo",
+    "observation": "지면의 경사와 두 매스 사이 접근 높이를 함께 읽는다. 한 시점에서 가려진 부분은 단면에서 확인한다."
+  },
+  {
+    "practice": "SANAA",
+    "title": "Grace Farms",
+    "ko": "그레이스 팜스",
+    "url": "https://www.archdaily.com/775319/grace-farms-sanaa",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/775319/grace-farms-sanaa/5722908ee58ecee44a000099-grace-farms-sanaa-section-1-1-auditorium-2-stage-3-mechanical-electrical-room-4-mechanical-electrical-room-5-corridor",
+    "comparisonSource": "https://www.archdaily.com/775319/grace-farms-sanaa/5722917ee58ece152e00003a-grace-farms-sanaa-photo",
+    "observation": "서로 떨어진 실을 하나의 긴 지붕이 잇는다. 지붕 아래에서 외부로 통하는 간격을 살린다."
+  },
+  {
+    "practice": "SANAA",
+    "title": "Louvre Lens",
+    "ko": "루브르 랑스",
+    "url": "https://www.archdaily.com/312978/louvre-lens-sanaa",
+    "designType": "상세 단면",
+    "designSource": "https://www.archdaily.com/312978/louvre-lens-sanaa/5-722",
+    "comparisonSource": "https://www.archdaily.com/312978/louvre-lens-sanaa/louvre-lens-by-sanaa-8",
+    "observation": "낮은 전시동 외벽의 단면 상세는 해당 면의 접합을 설명한다. 전체 매스의 높이와 길이는 전경에서 별도로 읽는다."
+  },
+  {
+    "practice": "Kengo Kuma",
+    "title": "Asakusa Culture and Tourism Center",
+    "ko": "아사쿠사 문화관광센터",
+    "url": "https://www.archdaily.com/251370/asakusa-culture-and-tourism-center-kengo-kuma-associates",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/251370/asakusa-culture-and-tourism-center-kengo-kuma-associates/5018b73628ba0d5d5d0005b1-asakusa-culture-and-tourism-center-kengo-kuma-associates-section-04",
+    "comparisonSource": "https://www.archdaily.com/251370/asakusa-culture-and-tourism-center-kengo-kuma-associates/5018b6fa28ba0d5d5d0005a3-asakusa-culture-and-tourism-center-kengo-kuma-associates-photo",
+    "observation": "층마다 기울기가 달라지는 지붕선과 수평 바닥 사이의 쐐기형 공간을 보존한다. 목재 살의 개수는 개념 단면으로 추정하지 않는다.",
+    "archiveSource": "https://www.moma.org/collection/works/180407"
+  },
+  {
+    "practice": "Kengo Kuma",
+    "title": "Yusuhara Wooden Bridge Museum",
+    "ko": "유스하라 목교 박물관",
+    "url": "https://www.archdaily.com/199906/yusuhara-wooden-bridge-museum-kengo-kuma-associates",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/199906/yusuhara-wooden-bridge-museum-kengo-kuma-associates/5004e41528ba0d4e8d000c14-yusuhara-wooden-bridge-museum-kengo-kuma-associates-north-elevation",
+    "comparisonSource": "https://www.archdaily.com/199906/yusuhara-wooden-bridge-museum-kengo-kuma-associates/5004e3fd28ba0d4e8d000c0c-yusuhara-wooden-bridge-museum-kengo-kuma-associates-photo",
+    "observation": "가운데 지점에서 양쪽으로 뻗어 나가는 단면을 우선한다. 외곽선만 그려진 경우 개별 목재 조각까지 반복할 근거는 약하다."
+  },
+  {
+    "practice": "Kim Chan-joong / THE_SYSTEM LAB",
+    "title": "Hannam-dong HANDS Corporation Headquarters",
+    "ko": "한남동 핸즈 사옥",
+    "url": "https://www.archdaily.com/610002/hannam-dong-hands-corporation-headquarters-the_system-lab",
+    "designType": "입면 다이어그램",
+    "designSource": "https://www.archdaily.com/610002/hannam-dong-hands-corporation-headquarters-the_system-lab/5506fa03e58ececc4100004c-diagram",
+    "comparisonSource": "https://www.archdaily.com/610002/hannam-dong-hands-corporation-headquarters-the_system-lab/5506f64be58ece2fd200003e-exterior_image_04-jpg",
+    "observation": "입면에서 반복 개구부의 크기와 윤곽이 변한다. 도식의 색마다 완공 외벽에 다른 마감을 입힐 근거는 없다."
+  },
+  {
+    "practice": "Kim Chan-joong / THE_SYSTEM LAB",
+    "title": "Paul Smith Flagship Store",
+    "ko": "폴 스미스 플래그십 스토어",
+    "url": "https://www.archdaily.com/564312/paul-smith-flagship-store-chanjoong-kim-the_system-lab",
+    "designType": "형태 연구 도판",
+    "designSource": "https://www.archdaily.com/564312/paul-smith-flagship-store-chanjoong-kim-the_system-lab/54599fe9e58ecef60e0000ac-paul-smith-flagship-store-chanjoong-kim-the_system-lab-diagram",
+    "comparisonSource": "https://www.archdaily.com/564312/paul-smith-flagship-store-chanjoong-kim-the_system-lab/54599f67e58ecef60e0000a5-paul-smith-flagship-store-chanjoong-kim-the_system-lab-photo",
+    "observation": "접히고 굽은 외피의 흐름과 큰 개구부를 먼저 맞춘다. 형태 연구의 중간 단계를 별도 건물로 늘리지 않는다."
+  },
+  {
+    "practice": "Mass Studies",
+    "title": "Daum Space.1",
+    "ko": "다음 스페이스원",
+    "url": "https://www.archdaily.com/347457/daum-space-1-mass-studies",
+    "designType": "공간 모듈 다이어그램",
+    "designSource": "https://www.archdaily.com/347457/daum-space-1-mass-studies/514a2b24b3fc4b276500000c-daum-space-1-mass-studies-diagram",
+    "comparisonSource": "https://www.archdaily.com/347457/daum-space-1-mass-studies/514a29d5b3fc4bda54000002-daum-space-1-mass-studies-photo",
+    "observation": "반복 모듈이 만나는 지점 아래로 열린 공간이 이어진다. 여러 번 그려진 모듈의 배치와 완성 건물의 개수를 구분한다."
+  },
+  {
+    "practice": "Mass Studies",
+    "title": "Songwon Art Center",
+    "ko": "송원아트센터",
+    "url": "https://www.archdaily.com/326633/songwon-art-center-mass-studies",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/326633/songwon-art-center-mass-studies/510bb423b3fc4b76d0000059-songwon-art-center-mass-studies-section",
+    "comparisonSource": "https://www.archdaily.com/326633/songwon-art-center-mass-studies/510bb3d6b3fc4b21ce00004f-songwon-art-center-mass-studies-photo",
+    "observation": "거리 높이를 기준으로 지상 모서리와 지하 공간을 함께 읽는다. 길에서 보이는 윤곽은 건물 전체 깊이를 보여 주지 않는다."
+  },
+  {
+    "practice": "ONE O ONE architects + Blacksheep",
+    "title": "Hyundai Card Cooking Library",
+    "ko": "현대카드 쿠킹 라이브러리",
+    "url": "https://www.archdaily.com/873627/hyundai-card-cooking-library-blacksheep",
+    "designType": "손그림 개념도",
+    "designSource": "https://www.archdaily.com/873627/hyundai-card-cooking-library-blacksheep/5940eed1b22e3875e0000080-hyundai-card-cooking-library-blacksheep-diagram",
+    "comparisonSource": "https://www.archdaily.com/873627/hyundai-card-cooking-library-blacksheep/5940e7bcb22e3875e0000065-hyundai-card-cooking-library-blacksheep-photo",
+    "observation": "도구·사람·조리대의 관계를 여러 장면으로 설명한다. 화살표는 활동의 연결을 읽는 단서이며 실내 벽의 경로나 가구 수를 확정하지 않는다."
+  },
+  {
+    "practice": "Sou Fujimoto",
+    "title": "House NA",
+    "ko": "하우스 NA",
+    "url": "https://www.archdaily.com/230533/house-na-sou-fujimoto-architects",
+    "designType": "단면·입면 도판",
+    "designSource": "https://www.archdaily.com/230533/house-na-sou-fujimoto-architects/50180b0528ba0d49f5001691-house-na-sou-fujimoto-architects-elevation-01",
+    "comparisonSource": "https://www.archdaily.com/230533/house-na-sou-fujimoto-architects/50180b3528ba0d49f5001698-house-na-sou-fujimoto-architects-photo",
+    "observation": "바닥판이 서로 다른 높이에서 어긋난다. 모든 높이에 전체 면적을 덮는 바닥을 넣으면 단면에서 보이는 연결이 끊긴다."
+  },
+  {
+    "practice": "Sou Fujimoto",
+    "title": "House N",
+    "ko": "하우스 N",
+    "url": "https://www.archdaily.com/7484/house-n-sou-fujimoto",
+    "designType": "공간 다이어그램",
+    "designSource": "https://www.archdaily.com/7484/house-n-sou-fujimoto/5010074b28ba0d422200056c-house-n-sou-fujimoto-image",
+    "comparisonSource": "https://www.archdaily.com/7484/house-n-sou-fujimoto/5010073928ba0d4222000566-house-n-sou-fujimoto-image",
+    "observation": "여러 겹의 경계와 그 사이의 빈 공간을 유지한다. 각 도형이 독립된 집 한 채를 의미하는지 전체 도식과 사진에서 확인한다."
+  },
+  {
+    "practice": "Zaha Hadid Architects",
+    "title": "Vitra Fire Station",
+    "ko": "비트라 소방서",
+    "url": "https://www.archdaily.com/785760/ad-classics-vitra-fire-station-zaha-hadid-weil-am-rhein-germany",
+    "designType": "선 도면",
+    "designSource": "https://www.archdaily.com/785760/ad-classics-vitra-fire-station-zaha-hadid-weil-am-rhein-germany/57174006e58ece9e0b0000ca-ad-classics-vitra-fire-station-zaha-hadid-weil-am-rhein-germany-photo",
+    "comparisonSource": "https://www.archdaily.com/785760/ad-classics-vitra-fire-station-zaha-hadid-weil-am-rhein-germany/57174035e58ece9e0b0000cb-ad-classics-vitra-fire-station-zaha-hadid-weil-am-rhein-germany-photo",
+    "observation": "서로 비스듬히 뻗는 면의 각도와 그 사이 폭을 읽는다. 선이 길게 연장된 위치까지 실제 벽이 있는지는 사진과 대조한다.",
+    "archiveSource": "https://zhfoundation.com/collections/vitra-fire-station/"
+  },
+  {
+    "practice": "Zaha Hadid Architects",
+    "title": "MAXXI Museum",
+    "ko": "막시 미술관",
+    "url": "https://www.archdaily.com/43822/maxxi-museum-zaha-hadid-architects",
+    "designType": "평면",
+    "designSource": "https://www.archdaily.com/43822/maxxi-museum-zaha-hadid-architects/50120db228ba0d55810003d4-maxxi-museum-zaha-hadid-architects-",
+    "comparisonSource": "https://www.archdaily.com/43822/maxxi-museum-zaha-hadid-architects/50120d4228ba0d55810003bf-maxxi-museum-zaha-hadid-architects-photo",
+    "observation": "굽은 띠들이 만나는 위치와 이어지는 방향을 읽는다. 평면의 휘어진 선마다 별도의 외피를 만들기 전에 경계와 통로를 구분한다."
+  },
+  {
+    "practice": "BIG / Bjarke Ingels",
+    "title": "8 House",
+    "ko": "에이트 하우스",
+    "url": "https://www.archdaily.com/83307/8-house-big",
+    "designType": "동선 다이어그램",
+    "designSource": "https://www.archdaily.com/83307/8-house-big/8h_diagram-by-big_11",
+    "comparisonSource": "https://www.archdaily.com/83307/8-house-big/6068d1d7f91c813d5b000004-8-house-big-photo",
+    "observation": "경사져 오르내리는 경로가 중정 둘레의 매스를 잇는다. 색으로 나눈 영역은 실제 외장 색을 결정하지 않는다."
+  },
+  {
+    "practice": "BIG / Bjarke Ingels",
+    "title": "LEGO House",
+    "ko": "레고 하우스",
+    "url": "https://www.archdaily.com/880900/lego-house-big",
+    "designType": "입면",
+    "designSource": "https://www.archdaily.com/880900/lego-house-big/59d39fc9b22e38e53e00025d-lego-house-big-south-facade-elevation",
+    "comparisonSource": "https://www.archdaily.com/880900/lego-house-big/59d3a9d2b22e38efb1000113-lego-house-big-photo",
+    "observation": "상자들이 옆으로 어긋나면서 아래 상자의 윗면이 테라스로 드러난다. 이 노출 면적이 블록 사이 관계를 설명한다."
+  },
+  {
+    "practice": "OMA + LMN",
+    "title": "Seattle Central Library",
+    "ko": "시애틀 중앙도서관",
+    "url": "https://www.archdaily.com/11651/seattle-central-library-oma-lmn",
+    "designType": "프로그램 단면",
+    "designSource": "https://www.archdaily.com/11651/seattle-central-library-oma-lmn/5721908fe58ece9e17000001-seattle-central-library-oma-lmn-legibility-section",
+    "comparisonSource": "https://www.archdaily.com/11651/seattle-central-library-oma-lmn/572196fce58ecea06b000007-seattle-central-library-oma-lmn-photo",
+    "observation": "서로 어긋난 수평 프로그램 덩어리와 그 사이 공간을 확인한다. 색띠의 수를 그대로 층수로 옮기지 않는다."
+  },
+  {
+    "practice": "OMA",
+    "title": "CCTV Headquarters",
+    "ko": "CCTV 본사",
+    "url": "https://www.archdaily.com/236175/cctv-headquarters-oma",
+    "designType": "설계 도판",
+    "designSource": "https://www.archdaily.com/236175/cctv-headquarters-oma/50181fae28ba0d48240005fb-cctv-headquarters-oma-diagram-01",
+    "comparisonSource": "https://www.archdaily.com/236175/cctv-headquarters-oma/50181f7728ba0d48240005ee-cctv-headquarters-oma-photo",
+    "observation": "두 다리가 위에서 이어지고 아래에 큰 빈 곳이 남는다. 정면 실루엣을 채운 솔리드는 이 관통부를 없앤다."
+  },
+  {
+    "practice": "OMA",
+    "title": "Casa da Musica",
+    "ko": "카사 다 무지카",
+    "url": "https://www.archdaily.com/619294/casa-da-musica-oma",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/619294/casa-da-musica-oma/552c9085e58ece2cfd0001bd-casa-da-musica-oma-image",
+    "comparisonSource": "https://www.archdaily.com/619294/casa-da-musica-oma/552c8d59e58ece2cfd00019c-casa-da-musica-oma-image",
+    "observation": "각진 외피 안에 큰 공연장이 들어간다. 외부 매스만 요청한 경우 단면에 보이는 객석을 반복할 필요는 없다."
+  },
+  {
+    "practice": "MVRDV",
+    "title": "Markthal Rotterdam",
+    "ko": "로테르담 마르크탈",
+    "url": "https://www.archdaily.com/553933/markthal-rotterdam-mvrdv",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/553933/markthal-rotterdam-mvrdv/5431b184c07a80548f0005c5-markthal-rotterdam-mvrdv-section",
+    "comparisonSource": "https://www.archdaily.com/553933/markthal-rotterdam-mvrdv/5431b0c0c07a80548f0005bf-markthal-rotterdam-mvrdv-photo",
+    "observation": "아치 안쪽에 시장 홀이 비어 있다. 정면 윤곽뿐 아니라 홀을 가로지르는 시야가 열려 있어야 한다."
+  },
+  {
+    "practice": "MVRDV",
+    "title": "Valley Towers",
+    "ko": "암스테르담 밸리",
+    "url": "https://www.archdaily.com/989217/valley-towers-mvrdv",
+    "designType": "형태 연구 도판",
+    "designSource": "https://www.archdaily.com/989217/valley-towers-mvrdv/63287c1d87537b016ebda822-valley-towers-mvrdv-step-story-02",
+    "comparisonSource": "https://www.archdaily.com/989217/valley-towers-mvrdv/63287c1687537b016ebda816-valley-towers-mvrdv-photo",
+    "observation": "서로 다른 높이의 매스가 계단처럼 물러나며 사이 공간이 생긴다. 윤곽만 표시한 스케치에서는 발코니와 식재 수량을 결정할 수 없다."
+  },
+  {
+    "practice": "Gehry Partners / Frank Gehry",
+    "title": "Walt Disney Concert Hall",
+    "ko": "월트 디즈니 콘서트홀",
+    "url": "https://www.archdaily.com/441358/ad-classics-walt-disney-concert-hall-frank-gehry",
+    "designType": "평면",
+    "designSource": "https://www.archdaily.com/441358/ad-classics-walt-disney-concert-hall-frank-gehry/5264b57fe8e44ef4c200021e-ad-classics-walt-disney-concert-hall-frank-gehry-orchestra-level-plan",
+    "comparisonSource": "https://www.archdaily.com/441358/ad-classics-walt-disney-concert-hall-frank-gehry/5264acf3e8e44ef4c200021b-ad-classics-walt-disney-concert-hall-frank-gehry-photo",
+    "observation": "평면에서 곡선 외피가 감싸는 범위를 사진과 비교한다. 곡선을 반복해 더듬은 흔적을 모두 독립된 외벽으로 세우지 않는다.",
+    "archiveSource": "https://gehry.getty.edu/"
+  },
+  {
+    "practice": "Gehry Partners / Frank Gehry",
+    "title": "Guggenheim Museum Bilbao",
+    "ko": "빌바오 구겐하임 미술관",
+    "url": "https://www.archdaily.com/422470/ad-classics-the-guggenheim-museum-bilbao-frank-gehry",
+    "designType": "복수 투영 도판",
+    "designSource": "https://www.archdaily.com/422470/ad-classics-the-guggenheim-museum-bilbao-frank-gehry/521fa1d2e8e44eb94a000044-ad-classics-the-guggenheim-museum-bilbao-frank-gehry-photo",
+    "comparisonSource": "https://www.archdaily.com/422470/ad-classics-the-guggenheim-museum-bilbao-frank-gehry/521fa052e8e44eb94a000034-ad-classics-the-guggenheim-museum-bilbao-frank-gehry-photo",
+    "observation": "입면의 굽은 지붕 높이와 부피의 중첩을 전경과 맞춘다. 표면의 금속 패널 크기까지 결정할 증거는 별도로 필요하다."
+  },
+  {
+    "practice": "Gehry Partners / Frank Gehry",
+    "title": "Fondation Louis Vuitton",
+    "ko": "루이비통 재단 미술관",
+    "url": "https://www.archdaily.com/555694/fondation-louis-vuitton-gehry-partners",
+    "designType": "축측 도판",
+    "designSource": "https://www.archdaily.com/555694/fondation-louis-vuitton-gehry-partners/54374843c07a80e4c80000a0-fondation-louis-vuitton-gehry-partners-image",
+    "comparisonSource": "https://www.archdaily.com/555694/fondation-louis-vuitton-gehry-partners/5437471fc07a80e4c8000094-fondation-louis-vuitton-gehry-partners-image",
+    "observation": "겹쳐 보이는 돛 모양 외피와 그 안의 건물 사이 간격을 읽는다. 겹침선 자체를 불투명한 벽으로 닫지 않는다."
+  },
+  {
+    "practice": "Foster + Partners / Norman Foster",
+    "title": "Reichstag Dome",
+    "ko": "독일 연방의회 의사당 돔",
+    "url": "https://www.archdaily.com/775601/ad-classics-new-german-parliament-reichstag-foster-plus-partners",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/775601/ad-classics-new-german-parliament-reichstag-foster-plus-partners/56247577e58ece6d44000348-ad-classics-new-german-parliament-reichstag-foster-plus-partners-",
+    "comparisonSource": "https://www.archdaily.com/775601/ad-classics-new-german-parliament-reichstag-foster-plus-partners/56247602e58ece6d4400034b-ad-classics-new-german-parliament-reichstag-foster-plus-partners-photo",
+    "observation": "기존 건물 위 돔 안쪽의 경사로와 가운데 비어 있는 영역이 단면에서 구분된다. 돔만 수정하는 지시는 하부 건물까지 바꾸지 않는다."
+  },
+  {
+    "practice": "Meier Partners / Richard Meier",
+    "title": "Smith House",
+    "ko": "리처드 마이어 스미스 하우스",
+    "url": "https://www.archdaily.com/889769/ad-classics-smith-house-richard-meier-and-partners",
+    "designType": "손그림 연구 도판",
+    "designSource": "https://www.archdaily.com/889769/ad-classics-smith-house-richard-meier-and-partners/5a959d3ff197cc2e96000099-ad-classics-smith-house-richard-meier-and-partners-image",
+    "comparisonSource": "https://www.archdaily.com/889769/ad-classics-smith-house-richard-meier-and-partners/5a953729f197cc6ba40001f1-ad-classics-smith-house-richard-meier-and-partners-photo",
+    "observation": "스케치의 주요 면과 열리는 방향을 준공 사진과 대조한다. 희미하게 겹친 보조선 하나로 새로운 층을 결정하지 않는다."
+  },
+  {
+    "practice": "Meier Partners / Richard Meier",
+    "title": "Douglas House",
+    "ko": "리처드 마이어 더글러스 하우스",
+    "url": "https://www.archdaily.com/61276/ad-classics-douglas-house-richard-meier",
+    "designType": "단면",
+    "designSource": "https://www.archdaily.com/61276/ad-classics-douglas-house-richard-meier/5037df3228ba0d599b00010a-ad-classics-douglas-house-richard-meier-image",
+    "comparisonSource": "https://www.archdaily.com/61276/ad-classics-douglas-house-richard-meier/5037df2728ba0d599b000106-ad-classics-douglas-house-richard-meier-image",
+    "observation": "경사지 위쪽에서 다리로 진입한다. 접근로가 만나는 층을 보존해야 지면을 수평으로 가정했을 때의 오류를 피할 수 있다."
+  },
+  {
+    "practice": "Kim Chan-joong / THE_SYSTEM LAB",
+    "title": "Villa Kosmos",
+    "ko": "울릉도 빌라 코스모스",
+    "url": "https://www.thekosmos.co.kr/files/press-kit/73102161-7544-4f97-8124-a98f860e3d96.pdf",
+    "designType": "설계자 소개와 개념 스케치",
+    "designSource": "https://www.thekosmos.co.kr/files/press-kit/73102161-7544-4f97-8124-a98f860e3d96.pdf#page=6",
+    "comparisonSource": "https://www.thekosmos.co.kr/files/press-kit/73102161-7544-4f97-8124-a98f860e3d96.pdf#page=8",
+    "observation": "운영사 자료는 해와 달의 움직임을 설계 배경으로 설명한다. 궤적과 완공 사진의 곡면 지붕을 비교하되 천체의 이동선을 별도 건축 부재로 옮기지 않는다."
+  },
+  {
+    "practice": "Sou Fujimoto",
+    "title": "Serpentine Pavilion 2013",
+    "ko": "2013 서펜타인 파빌리온",
+    "url": "https://www.serpentinegalleries.org/whats-on/serpentine-gallery-pavilion-2013-sou-fujimoto/",
+    "designType": "기관 소장 개념 스케치",
+    "designSource": "https://artsandculture.google.com/asset/serpentine-gallery-pavilion-designed-by-sou-fujimoto-concept-sketch/pwGtvP3NbgTbrA",
+    "comparisonSource": "https://www.serpentinegalleries.org/whats-on/serpentine-gallery-pavilion-2013-sou-fujimoto/",
+    "observation": "갤러리가 구름에 비유한 투과성 있는 외곽을 우선한다. 개념 스케치의 선 수로 실물 격자 간격을 결정할 수 없다."
+  }
+]

@@ -1,6 +1,7 @@
 import type {ModelVersion} from './design';
 import type {InputAsset} from './media';
 import type {ConversationTurn} from './types';
+import {sketchMass} from './sketch-mass.mjs';
 import {fullVersion} from './storage';
 
 export function branchHistory(current:ModelVersion|undefined,versions:ModelVersion[]){
@@ -44,7 +45,13 @@ export async function modelReferences(current:string[],assets:InputAsset[],pendi
  sample(current);sample(historic);
  const sketchViews=images.flatMap((frame,i)=>{
   const mark=marked.get(frame);if(!mark)return [];
-  return [{image:i+1,camera:mark.asset.camera,aspect:mark.asset.aspect,colors:[...new Set(mark.asset.strokes?.map(s=>s.color))].slice(0,12),instruction:mark.instruction.slice(0,420)}];
+  // Supply scale-free plan coordinates only for unprojected freehand input.
+  // The original raster remains available for elevations and other interpretations.
+  let planOutline;
+  if(!mark.asset.camera&&mark.asset.aspect&&mark.asset.strokes?.length){
+   try{planOutline=sketchMass(mark.asset.strokes,mark.asset.aspect).profile.map((point:number[])=>point.map(value=>Math.round(value*50)/1000));}catch{/* Open marks and complex drawings use the image. */}
+  }
+  return [{image:i+1,...(planOutline?{planOutline}:{}),camera:mark.asset.camera,aspect:mark.asset.aspect,colors:[...new Set(mark.asset.strokes?.map(s=>s.color))].slice(0,12),instruction:mark.instruction.slice(0,420)}];
  });
  const pendingFrames=new Set(pending.flatMap(a=>a.frames));
  const imageOrigins=images.map(frame=>pendingFrames.has(frame)?'pending':fresh.has(frame)?'current':'history');

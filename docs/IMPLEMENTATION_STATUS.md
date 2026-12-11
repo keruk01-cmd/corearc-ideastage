@@ -2,6 +2,14 @@
 
 최신 항목부터 기록합니다. 아래 과거 항목의 테스트 수·출력 형식·차단 상태는 해당 시점의 기록이며 최신 결정을 대체하지 않습니다. 현재 실행 안내는 루트 README 및 DEMO_THIS_WEEK.md를 참조합니다. 원래 Phase 00와 전체 AI MVP는 BLOCKED입니다.
 
+## 2026-12-11 건축 스케치 의도 해석
+
+후지모토와 쿠마의 소장 스케치 원도만 입력해 현 개발판의 실생성 메시를 정면·사시도에서 검토했다. 건축가가 설명한 아이디어와 준공작에서 그것이 드러나는 방식, 모델에서 보존되거나 빠진 관계를 [두 사례의 정성 검토](research/architectural-references/sketch-to-idea.md)에 기록했다. 쿠마 사례는 low에서 형상 검증에 실패하고 medium 재시도에서 메시를 얻었다.
+
+요청한 건축가·사무소 14곳의 갤러리 35개에서 도판 909점을 색인하고, MoMA 공개 소장품 123건을 연결했다. 설계 도판과 준공 자료를 대조한 프로젝트 30건을 개발판의 명시적 작품 비교에 연결했다. 일반 스케치는 그린 사람이 표시한 개구부·연속성·높이 차와 요청한 상세 수준을 우선한다. [사례, 출처 및 평가 범위](research/architectural-references/practice-intent.md)
+
+Node 테스트 74건, TypeScript 검사, 서버 번들 빌드 통과. 형상 평가기 다섯 조건을 고정 메시로 검사했다. 기본 환경 키는 HTTP 401이었고, IDEASTAGE 전용 키는 운영 키와 지문 일치 및 API 인증을 확인했다. 이 키로 합성 도면 5개 조건에 대해 변경 전후 각 1회 실추론을 실행해 총 10개 메시를 얻었다. 모든 표본점 통과는 이전 커밋 4/5, 현재 개발판 5/5다. 실제 사용자 자유 스케치와 iPad 실기기 검사는 미실시이며 이번 변경은 로컬 개발판에 적용했다.
+
 ## 2026-12-10 스터디 뷰어와 건축 재질
 
 Enter 제출, Shift+Enter 줄바꿈, ISO 우클릭 회전, 우측 상단 카메라·시야각·태양 고도/방향·외곽선, 흑백 UI와 모델 경계 밖의 1.75m 인체를 적용했다. 전체/선택 객체의 재질 및 색상은 기기에 버전별로 보관하고 Rhino 8 메시 재질로 내보낸다. PWA 셸 캐시 경로도 수정했다. Node 49건, Chrome 탐색·입력·재질 4건, 업데이트 4건 통과. Rhino 아카이브는 라이브러리로 재검증, 실제 iPad 및 Rhino 앱 수동 검사는 미실시.
@@ -316,3 +324,25 @@ AI requests receive estimated outline proportions, deduplicated reference frames
 Production storage was checked by decompressing the requested account's saved versions in memory, verifying GLB headers and lengths and resolving same-owner parent and request IDs. The migration in supabase/model-records.sql records prospective response kinds and indexes request and parent metadata atomically when the final version part is published. Existing verified relationships were backfilled without rewriting geometry. An incomplete multipart upload and its final publication were exercised in a rolled-back production transaction. Historical completed responses without a corresponding version cannot be classified retrospectively. All 65 Node tests passed, as did the hosted Chrome/WebKit workspace fixture.
 
 2026-12-10 · Hosted PWA 20261210142857367-729bfb and Supabase function. The account-scoped workspace manifest includes compact version and draft titles, timestamps and project layout. The first list response can populate the sidebar before background note and model payloads finish. Opening a chat requests its model and notes directly and shares in-flight reads with the background sync. Model revisions restore missing ancestors before assembling AI context. Older unindexed rows retain their download fallback. Existing archives for the affected account were indexed using their actual contents with stamp-checked updates. The database transaction test verified partial uploads stay invisible, metadata is committed on completion and a newer legacy write invalidates stale metadata. 65 Node tests passed; an empty iPad-emulated WebKit profile restored the list, opened a model while another note download was held, and synced folder edits with Chrome using fixture transport. Physical iPad launch timing remains unmeasured.
+
+## 2026-12-11 · Sketch massing and project feedback (development build)
+
+A single closed freehand floor plan can be extruded in the mesh worker with explicit assumed dimensions. Simple absolute height revisions of that mass preserve the editable extrusion and publish a new version locally. Ordinary AI requests retain the original sketch and can use its scale-free outline. Project settings store architect-approved feedback scoped to the project and account. The planner receives the current instruction separately.
+
+Verified 68 Node tests, TypeScript and a Vite client build. Chrome covered draw, publish, reload, local height revision, subsequent AI revision using a test double, project feedback and isolation from an ungrouped chat. Two live Astra low-effort requests both preserved the synthetic L-plan and the project height. Measurements, scope and next evaluation gates are in [the sketch strategy](ARCHITECTURAL_SKETCH_STRATEGY.md). Physical iPad performance, production deployment of this change and quality across architect-authored sketches remain unverified.
+
+## 2026-12-11 · Post-generation model review (development build)
+
+Chat history accepts an optional note tied to the selected version. A revision sends that version’s note as scoped context alongside the latest instruction. The Markdown download follows parent links and groups requests, visual reference types, generated summaries, object additions/removals or bounding-box changes, and architect feedback by version. Project-wide criteria remain explicitly curated. Chrome verified save, reload, the next request payload, and the downloaded Markdown using a model test double. All three history workflows and 68 Node tests passed. Production rollout, live clarification frequency and physical iPad file handling were not tested.
+
+## 2026-12-11 · Multi-stroke floor-plan outline (development build)
+
+Separate pen strokes can form one closed footprint in any drawing order or direction. Each endpoint needs one match within 4% of the drawing span, and all strokes must belong to one loop. The model retains the original strokes. Nested or disjoint loops, branches and self-crossings stay available for ordinary sketch submission. The composer keeps the canvas in place after the first stroke.
+
+All 70 Node tests, TypeScript and the Vite client build passed. Four Chrome scenarios passed, including drawing a three-stroke recessed plan, reloading, changing its height locally and supplying the original outline for a later revision using fixture transport. Courtyard and detached-building generation from multiple outlines, physical iPad input and production rollout remain pending.
+
+## 2026-12-11 · Architectural sketch and built-work evidence (development build)
+
+Indexed 4,379 public gallery records across 174 project pages in three foundations. Viewed and annotated 38 same-project sketch/photograph pairs, including one construction-stage comparison. The paired sample covers 15 Piano and 23 Aalto projects. The Le Corbusier holdings were indexed only. The [research report](research/architectural-references/README.md) lists all pairs, comparison limits and collection criteria. Only metadata and review notes enter the repository.
+
+The architecture image guide now relates drawings by projection and scale, distinguishes sight and sunlight diagrams from members, and checks openings and phase. For an explicit comparison or reconstruction of a reviewed building, the server supplies bounded catalogue leads. Actual retrieved sources are still required. All 38 Korean catalogue labels resolved to the recorded sketch and comparison IDs. 72 Node tests, TypeScript, server bundling and the two offline silhouette scoring checks passed. The live baseline/candidate evaluation returned no models; the local provider credential check returned HTTP 401 invalid_api_key. Geometric quality gains, physical iPad behaviour and rollout remain unverified.

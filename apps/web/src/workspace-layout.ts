@@ -1,10 +1,14 @@
 import {hosted,workspaceKey} from './hosted';
 import type {Finishes} from './finishes';
-export type ProjectLayout={pinned?:string[];closed?:string[];removed?:string[];projects:{id:string;name:string}[];names:Record<string,string>;groups:Record<string,string>;order:string[]};
+export type ProjectLayout={guidance?:Record<string,string>;pinned?:string[];closed?:string[];removed?:string[];projects:{id:string;name:string}[];names:Record<string,string>;groups:Record<string,string>;order:string[]};
 const projects='ideastage-chat-projects',materials='ideation-finishes',clock='ideastage-setting-clocks';
 export const emptyLayout:ProjectLayout={projects:[],names:{},groups:{},order:[]};
 function read<T>(key:string,fallback:T):T{return JSON.parse(localStorage.getItem(workspaceKey(key))||'null')??structuredClone(fallback);}
 export function loadLayout(){return read(projects,emptyLayout);}
+export function projectGuidance(chat:string){
+ const layout=loadLayout(),id=layout.groups[chat];
+ return layout.projects.some(p=>p.id===id)?layout.guidance?.[id]||'':'';
+}
 export function loadFinishes(){return read<Record<string,Finishes>>(materials,{});}
 export function stamp(ms=Date.now()){return String(ms).padStart(13,'0')+'-'+crypto.randomUUID();}
 function fields(meta:ProjectLayout,appearance:Record<string,Finishes>){
@@ -14,6 +18,7 @@ function fields(meta:ProjectLayout,appearance:Record<string,Finishes>){
  if(meta.order.length)result.set('chatOrder',meta.order);
  for(const field of ['pinned','closed','removed'] as const)for(const id of meta[field]||[])result.set(field+'/'+id,true);
  for(const field of ['names','groups'] as const)for(const [id,v] of Object.entries(meta[field]))result.set(field+'/'+id,v);
+ for(const [id,v] of Object.entries(meta.guidance||{}))if(v)result.set('guidance/'+id,v);
  for(const [id,v] of Object.entries(appearance))result.set('material/'+id,v);
  return result;
 }
@@ -45,6 +50,7 @@ export function receiveSettings(changes:{id:string;stamp:string;value:any}[]){
   if(field==='chatOrder')meta.order=value||[];
   if(field==='names'||field==='groups'){if(value===null)delete meta[field][key];else meta[field][key]=value;}
   if(field==='pinned'||field==='closed'||field==='removed'){meta[field]=(meta[field]||[]).filter(k=>k!==key);if(value)meta[field].push(key);}
+  if(field==='guidance'){meta.guidance??={};if(typeof value==='string'&&value.trim())meta.guidance[key]=value.trim().slice(0,800);else delete meta.guidance[key];}
   if(field==='material'){if(value===null)delete appearance[key];else appearance[key]=value;}
   clocks[id]=incoming;
  }

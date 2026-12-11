@@ -24,6 +24,7 @@ inference must be verified separately; do not assume subscription equals API cre
 
 ## Workspace and input
 
+- Prioritize sketch-, image- and video-led modeling for generation, revision, demos and evaluation. A typical revision marks the change on the model and optionally adds a short text instruction. Keep text-only edits available as a secondary workflow.
 - Full-screen canvas, compact translucent controls, one menu; no header or decorative copy.
 - Persistent bottom composer. Infer create/revise from model presence; no dimension/rotation/scale UI. Start empty, no automatic fixtures.
 - Text, sketch, image/video references and camera input. Voice adds text without audio attachment cards. Video frames are not scan reconstruction.

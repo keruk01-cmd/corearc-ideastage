@@ -1,7 +1,32 @@
 import {test,expect} from '@playwright/test';
 import {authenticatedFixture,ready,createFixture,command,accept,versions} from './helpers';
+import {readFile} from 'node:fs/promises';
 
 test.beforeEach(async({context})=>{await authenticatedFixture(context);});
+
+test('post-generation review survives reload, informs the next request and exports only the selected branch',async({page})=>{
+ await ready(page);await createFixture(page);
+ const history=()=>page.getByRole('button',{name:'채팅 히스토리'}).click();
+ await history();await page.getByText('모델 피드백',{exact:true}).click();
+ const note=page.getByLabel('이 버전의 검토 메모');
+ await note.fill('중정 폭은 유지하고 동측 차양은 좁게');
+ await page.getByRole('button',{name:'메모 저장'}).click();
+ await expect(page.getByText('이 버전에 피드백을 저장했습니다.')).toBeVisible();
+ await page.reload();await history();await page.getByText('모델 피드백',{exact:true}).click();
+ await expect(note).toHaveValue('중정 폭은 유지하고 동측 차양은 좁게');
+ await page.getByRole('button',{name:'패널 닫기'}).click();
+ const request=page.waitForRequest(r=>r.url().endsWith('/api/model-plan'));
+ await page.getByLabel('AI 요청').fill('표시한 깊이를 반영');await page.getByRole('button',{name:'보내기',exact:true}).click();
+ expect((await request).postDataJSON().versionFeedback).toBe('중정 폭은 유지하고 동측 차양은 좁게');
+ await expect.poll(async()=>(await versions(page)).length).toBe(2);
+ await history();await page.getByText('모델 피드백',{exact:true}).click();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'피드백 MD 받기'}).click();
+ const md=await readFile((await (await download).path())!,'utf8');
+ expect(md).toContain('중정 폭은 유지하고 동측 차양은 좁게');
+ expect(md).toContain('표시한 깊이를 반영');expect(md).toContain('경계 상자 변경');
+ expect(md.match(/^## 모델 버전 /gm)).toHaveLength(2);
+});
 
 test('history navigates both branches after reload without changing published originals',async({page})=>{
  await ready(page);await createFixture(page);

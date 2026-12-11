@@ -101,3 +101,4 @@
 .recent-chats .rename-dialog button{width:auto}.recent-chats .rename-dialog button[type=submit]{background:#262626;color:white}
 
 .view-panel .view-options{position:absolute;right:0;top:calc(100% + 6px);border:1px solid #ddd;border-radius:12px;background:#fff;box-shadow:0 5px 24px #0001}
+.project-guidance{display:grid;gap:6px;margin:12px 0;font-size:13px}.project-guidance textarea{width:100%;padding:8px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font:inherit;resize:vertical}

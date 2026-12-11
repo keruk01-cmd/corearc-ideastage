@@ -1,6 +1,6 @@
 # idea stage
 
-자연어·스케치·이미지·영상 참고로 무채색 **3D 메시 모델을 생성·수정**하는 앱입니다.
+스케치·사진·영상으로 **건축 스터디 모델을 생성·수정**하는 앱입니다. 모델 위에 바꿀 부분을 직접 그리고, 필요한 치수나 재질은 짧은 설명으로 덧붙일 수 있습니다.
 [운영 iPad 웹앱](https://corearc.kr/ideastage)은 Google 로그인 후 회사 API를 사용합니다. [배포 현황](docs/COREARC_DEPLOYMENT.md)과 [관리자 채팅 기록](docs/ADR/012-google-auth-chat-records.md)을 참고하세요.
 GLB는 내부 뷰어와 버전 저장에 사용합니다. NURBS/Brep 자동 생성이나 스캔 재구성을 의미하지 않습니다.
 
@@ -36,6 +36,8 @@ npm run demo:chatgpt
 
 ## 검증과 배포 범위
 
+12월 11일 개발판에서는 한 획 또는 여러 획으로 그린 평면이 하나의 닫힌 외곽으로 이어지면 기기에서 바로 매스로 만들 수 있습니다. **채팅 히스토리 → 모델 피드백 → 피드백 MD 받기**에서 선택한 버전까지의 요청, 결과, 검토 메모를 내려받을 수 있습니다. 두 기능은 운영 배포 전입니다. [사용 흐름과 측정 결과](docs/ARCHITECTURAL_SKETCH_STRATEGY.md)
+
 채팅 복구 릴리스에서 Node 테스트 65개가 통과했습니다. 빈 iPad WebKit 테스트 환경에서 다른 다운로드가 대기 중이어도 목록이 표시되고 선택한 모델이 열리는 것을 확인했습니다. 실물 iPad에서의 복원 시간은 아직 측정하지 않았습니다. 릴리스별 결과는 [구현 현황](docs/IMPLEMENTATION_STATUS.md)에 기록합니다.
 실제 로컬 AI 요청 완료 기록은 있으나 복잡한 요청 품질 및 모든 입력 경로를 보장하지 않습니다.
 자동 테스트의 fixture는 AI 생성 결과가 아닙니다.
@@ -50,6 +52,9 @@ Rhino 8 데스크톱 수동 열기, iPad 실기기·음성·공유 앱·LiDAR �
 
 ## 문서
 
+- [건축 스케치 생성 전략과 첫 성능 측정](docs/ARCHITECTURAL_SKETCH_STRATEGY.md)
+- [건축가의 손스케치가 건물로 이어지는 과정과 IDEASTAGE의 해석](docs/research/architectural-references/sketch-to-idea.md) — 후지모토·쿠마의 원도, 건축가 설명, 준공작, 실제 생성 메시를 함께 읽습니다.
+- [14개 건축가·사무소의 사례 목록과 출처](docs/research/architectural-references/practice-intent.md)
 - [개발 명세와 결정 우선순위](docs/DEVELOPMENT_SPEC.md)
 - [구현·검증 현황](docs/IMPLEMENTATION_STATUS.md)
 - [로그인·Rhino 출력](docs/ADR/006-login-composer-rhino-export.md)

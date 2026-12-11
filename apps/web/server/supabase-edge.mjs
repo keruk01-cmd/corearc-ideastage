@@ -57,7 +57,7 @@ Deno.serve(async request=>{
    const {id,effort,outcome,stages,total}=await request.json();
    const allowed=['prepare','submit','queue','plan','mesh','save','recover','memory'];
    const ms=n=>Number.isSafeInteger(n)&&n>=0;
-   if(!/^[0-9a-f-]{36}$/i.test(id)||!['none','low','medium','high','xhigh','max'].includes(effort)||!['done','failed','cancelled','reused','scan','clarification'].includes(outcome)||!ms(total)||!stages||!Object.entries(stages).every(([k,v])=>allowed.includes(k)&&ms(v)))return reply({},400);
+   if(!/^[0-9a-f-]{36}$/i.test(id)||!['none','low','medium','high','xhigh','max'].includes(effort)||!['done','failed','cancelled','reused','scan','sketch-mass','clarification'].includes(outcome)||!ms(total)||!stages||!Object.entries(stages).every(([k,v])=>allowed.includes(k)&&ms(v)))return reply({},400);
    await db('ideastage_generation_timings','POST',{id,model,effort,outcome,stages_ms:stages,total_ms:total});return reply({ok:true});
   }
   if(request.method==='POST'&&['api/memory-get','api/memory-save'].includes(path)){
