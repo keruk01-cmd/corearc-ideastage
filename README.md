@@ -52,6 +52,7 @@ Rhino 8 데스크톱 수동 열기, iPad 실기기·음성·공유 앱·LiDAR �
 
 ## 문서
 
+- [ChatGPT 프로젝트에서 Rhino 모델을 보고 수정하는 흐름](docs/CHATGPT_RHINO_WORKFLOW.md) — 계란판 원본·수정본 비교, PC·iPad 연동 범위, 마킹 시제품 검증.
 - [건축 스케치 생성 전략과 첫 성능 측정](docs/ARCHITECTURAL_SKETCH_STRATEGY.md)
 - [건축가의 손스케치가 건물로 이어지는 과정과 IDEASTAGE의 해석](docs/research/architectural-references/sketch-to-idea.md) — 후지모토·쿠마의 원도, 건축가 설명, 준공작, 실제 생성 메시를 함께 읽습니다.
 - [14개 건축가·사무소의 사례 목록과 출처](docs/research/architectural-references/practice-intent.md)
