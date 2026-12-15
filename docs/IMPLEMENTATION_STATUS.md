@@ -7,11 +7,17 @@
 | 항목 | 2026-12-15 확인 결과 |
 | --- | --- |
 | 운영 MCP | 1.5.0 · `review_file`, `review_preview` |
-| 운영 뷰어 | `4f61f1e0a201` · [호스트 커밋 f895c84](https://github.com/keruk01-cmd/corearc_web/commit/f895c84) |
+| 운영 뷰어 | `2b497d1ca57f` · [호스트 커밋 fdda805](https://github.com/keruk01-cmd/corearc_web/commit/fdda805) |
 | 확인한 범위 | 운영 응답과 Chrome 모의 호스트에서 자동 표시, 회전, 재질, 스케치 첨부·해제, Rhino 8 저장 |
 | 미확인 범위 | 실제 iPad ChatGPT의 도구 호출, 위젯 캐시, 다음 대화의 스케치 수신, 파일 저장 |
 
 [사용법과 장애 구분](../apps/web/chatgpt/README.md) · [ChatGPT 작업 지침](../apps/web/chatgpt/project-instructions.md)
+
+## 2026-12-15 IDEASTAGE 1.5 곡면 및 재질 표시
+
+원본 3DM 곡면을 구간별로 평가하고 평면 트림과 오목한 OBJ 면의 경계를 반영한다. 재질 패널에서 선택 강조, 색상, 투명도, 광택 및 표시용 요철을 조절한다. 색상 누락 안내를 없애고 3DM 생성, 다운로드 요청, 공유 취소 및 실패 상태를 구분했다. 실제 NURBS 원본이 없는 OBJ와 STL은 메시로 유지한다.
+
+반지름 1,000mm인 구의 표시 삼각형 대각선 중점에서 측정한 최대 반지름 오차는 0.258mm였다. 다른 곡면의 오차 보증값은 아니다. 로컬 Chrome에서 선택 강조 이동, Rhino 8 재읽기 후 PBR 불투명도·거칠기, 모의 공유 취소를 검사했다. 운영 응답으로 현재 및 직전 위젯 주소의 빌드 일치, 재질 조절 UI, 다운로드 요청 안내, 35개 NURBS 곡면 원본의 바이트 일치를 확인했다. 실제 iPad와 사용자 모델, 외부 이미지 텍스처는 미검증이다.
 
 ## 2026-12-15 IDEASTAGE 1.5 인라인 표시 수정
 

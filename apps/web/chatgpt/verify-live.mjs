@@ -38,7 +38,7 @@ const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-15fbdc0e60c6.html'
+const oldUri='ui://ideastage/model-4f61f1e0a201.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -77,7 +77,11 @@ try{
   await frame.locator('#expand').tap()
   await frame.locator('body.full').waitFor()
   assert(await frame.locator('#choose').isHidden())
+  assert.match(await frame.locator('#kind').textContent(),/표시 메시/)
   await frame.locator('#materials').tap()
+  await frame.locator('#surfaceControls summary').tap()
+  for(const id of ['gloss','transparency','grain'])assert(await frame.locator('#'+id).isVisible())
+  await frame.locator('#surfaceControls summary').tap()
   assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
   await frame.locator('#orbit').tap()
   const shot=()=>page.screenshot({clip:{x:128,y:230,width:248,height:170}})
@@ -105,6 +109,8 @@ try{
   assert.equal(meshFile.archiveVersion,80)
   assert(meshFile.objects().get(0).geometry() instanceof rhino.Mesh)
   meshFile.delete()
+  assert.match(await frame.locator('#progress').innerText(),/다운로드 요청/)
+  await frame.locator('#dismiss').tap()
   console.log('PASS live inline preview to Rhino 8 mesh')
   console.log('PASS production resource in simulated host: inline model, expand, touch orbit, sketch')
   for(const [method,params] of [['tool-input',{arguments:inline._meta}],['tool-result',{_meta:inline._meta}]]){
@@ -128,6 +134,8 @@ try{
   await page.waitForSelector('#choose')
   await page.screenshot({path:'dist/installation.png'})
   await page.setInputFiles('#file',input)
+  await page.waitForSelector('#kind')
+  assert.match(await page.innerText('#kind'),/NURBS/)
   await page.tap('#draw')
   await page.touchscreen.tap(190,220)
   assert(await page.isEnabled('#undo'))

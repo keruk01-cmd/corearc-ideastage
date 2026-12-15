@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import initRhino from 'rhino3dm'
+import {sampled,planarTrim} from './display-geometry.mjs'
+import {readOriginal} from './review.mjs'
 import {archive} from './archive.mjs'
 import {readFile,writeFile} from 'node:fs/promises'
 import handler,{rpc} from './dist/api/ideastage-mcp.mjs'
@@ -26,6 +28,29 @@ assert(shown.structuredContent.preview)
 const result=run({file:{file_id:'file_test',download_url:'https://files.openai.com/signed-test',file_name:'test.3dm'}})
 assert(!JSON.stringify(result).includes('signed-test'))
 const rhino=await initRhino()
+{
+ const d=rhino.File3dm.fromByteArray(archive(rhino,[{shape:'sphere',size:[2,2,2],center:[0,0,0]}]))
+ const surface=d.objects().get(0).geometry(),g=sampled(surface)
+ const pos=g.attributes.position
+ let max=0
+ for(let i=0;i<g.index.count;i+=3){
+   const a=g.index.getX(i),b=g.index.getX(i+2)
+   max=Math.max(max,1000-Math.hypot(...['getX','getY','getZ'].map(k=>(pos[k](a)+pos[k](b))/2)))
+ }
+ assert(max<.35&&pos.count>10000)
+ console.log('PASS 1000 mm sphere, maximum sampled diagonal midpoint error (mm)',max)
+ d.delete()
+ const box=rhino.File3dm.fromByteArray(await readFile('../public/samples/F01-box/model.3dm'))
+ const face=box.objects().get(0).geometry().faces().get(0)
+ assert.equal(planarTrim(face,face.duplicateFace(false)).index.count,6)
+ box.delete()
+ const concave=await readOriginal(new Blob(['v 0 0 0\nv 3 0 0\nv 3 3 0\nv 2 3 0\nv 2 1 0\nv 1 1 0\nv 1 3 0\nv 0 3 0\nf 1 2 3 4 5 6 7 8']),'u.obj')
+ const v=concave.group.children[0].geometry.attributes.position
+ let area=0
+ for(let i=0;i<v.count;i+=3)area+=Math.abs((v.getX(i+1)-v.getX(i))*(v.getY(i+2)-v.getY(i))-(v.getY(i+1)-v.getY(i))*(v.getX(i+2)-v.getX(i)))/2
+ assert.equal(area,7)
+ console.log('PASS planar boundary and concave OBJ cutout')
+}
 const allShapes=['box','sphere','cylinder','cone','torus','roof'].map((shape,i)=>({
   shape,size:[6,4,1],center:[i*10,0,2],material:'glass',rotation:[0,0,30],
   ...(shape==='roof'?{heights:[-1,0,1,0,1,0,1,0,-1]}:{})
@@ -147,6 +172,7 @@ try{
  }
  await frame.locator('#part').selectOption('0')
  await frame.locator('#finish').selectOption('rubber')
+ assert.match(await frame.locator('#kind').textContent(),/NURBS/)
  const native=await exported()
  assert(native.objects().get(0).geometry() instanceof rhino.NurbsSurface)
  assert.equal(native.objects().count,6)
@@ -154,6 +180,13 @@ try{
  assert.equal(matAt(native,0).name,'고무')
  assert.equal(matAt(native,1).name,'유리')
  native.delete()
+ await frame.locator('#scene').evaluate(()=>{
+   Object.defineProperty(navigator,'canShare',{value:()=>true})
+   Object.defineProperty(navigator,'share',{value:async()=>{throw new DOMException('cancel','AbortError')}})
+ })
+ await frame.locator('#cad').click()
+ await frame.getByText('저장을 취소했습니다').waitFor()
+ console.log('PASS cancelled share is not reported as saved')
  const originalFetch=globalThis.fetch
  const proxy={setHeader(){},status(){return this},json(obj){this.result=obj.result}}
  try{
@@ -190,11 +223,26 @@ try{
  await frame.locator('#materials').click()
  assert.equal(await frame.locator('#part option').count(),2)
  assert.equal(await frame.locator('#tint').inputValue(),'#ff0000')
+ const highlighted=()=>page.screenshot({clip:{x:106,y:166,width:134,height:103}})
+ const firstHighlight=await highlighted()
  await frame.locator('#part').selectOption('1')
  assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
+ assert(!firstHighlight.equals(await highlighted()),'selection highlight must follow the selected part')
  await frame.locator('#finish').selectOption('leather')
  await frame.locator('#tint').fill('#22cc55')
+ await frame.locator('#surfaceControls summary').click()
+ for(const [id,value] of [['transparency',32],['gloss',78],['grain',60]]){
+   await frame.locator('#'+id).evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input'))},value)
+   assert.equal(await frame.locator('#'+id+' + span').innerText(),value+'%')
+ }
+ await page.screenshot({path:'dist/surface-ui.png'})
  const edited=await exported()
+ assert.match(await frame.locator('#progress').innerText(),/다운로드 요청/)
+ assert.match(await frame.locator('#detail').innerText(),/\.3dm/)
+ await frame.locator('#dismiss').click()
+ const pbr=matAt(edited,1).physicallyBased()
+ assert(pbr.supported&&Math.abs(pbr.opacity-.68)<.01&&Math.abs(pbr.roughness-.22)<.01)
+ pbr.delete()
  assert.equal(edited.objects().count,2)
  assert.equal(matAt(edited,0).diffuseColor.r,255)
  assert.equal(matAt(edited,1).diffuseColor.g,204)
@@ -206,6 +254,7 @@ try{
  await mountWidget(preview('v 0 0 0\nv 5 0 0\nv 0 5 0\nv 0 0 1\nv 5 0 1\nv 0 5 1\nf 1 2 3\nf 4 5 6'))
  await frame.locator('#materials').click()
  assert.equal(await frame.locator('#part option').count(),2)
+ assert(await frame.locator('#notice').isHidden())
  console.log('PASS independent anonymous OBJ shells')
  const sidecar=call('tools/call',{name:'review_preview',arguments:{
    obj:'mtllib shoe.mtl\nv 0 0 0\nv 100 0 0\nv 0 30 0\nv 0 0 40\nusemtl cap\nf 1 2 3\nusemtl sole\nf 1 2 4',

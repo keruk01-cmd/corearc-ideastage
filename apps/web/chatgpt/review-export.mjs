@@ -54,6 +54,11 @@ export async function reviewArchive(model,overrides){
           try{
             mat.name=label;mat.diffuseColor=rgba;mat.transparency=1-m.opacity
             mat.shine=255*(1-m.roughness);mat.reflectivity=m.metalness
+            mat.toPhysicallyBased()
+            const p=mat.physicallyBased()
+            p.baseColor={r:rgba.r/255,g:rgba.g/255,b:rgba.b/255,a:1}
+            p.opacity=m.opacity;p.roughness=m.roughness;p.metallic=m.metalness
+            p.delete()
             materials.set(key,doc.materials().count)
             doc.materials().add(mat)
           }finally{mat.delete()}

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {studio,relief,selection} from './finishes.mjs'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {base,decode} from './model.mjs'
 import {reviewArchive} from './review-export.mjs'
@@ -87,9 +88,12 @@ function mount(model){
   const bounds=new T.Box3().setFromObject(group).getBoundingSphere(new T.Sphere())
   group.scale.setScalar(1/bounds.radius)
   group.position.copy(bounds.center).multiplyScalar(-1/bounds.radius)
-  const sky=new T.HemisphereLight(0xffffff,0xd0d4df,1.55)
+  const highlight=selection()
+  studio(renderer,scene)
+  $('kind').textContent=model.group?.userData.kind||(model.isPreview?'OBJ · 표시 메시':model.original?model.name.split('.').pop().toUpperCase()+' · 메시':'')
+  const sky=new T.HemisphereLight(0xffffff,0xd0d4df,.65)
   sky.position.set(0,0,1)
-  const sun=new T.DirectionalLight(0xfffdfa,2.05)
+  const sun=new T.DirectionalLight(0xfffdfa,1.45)
   sun.position.set(-4,-2,8)
   scene.add(group,sky,sun)
   const render=()=>renderer.render(scene,camera)
@@ -135,6 +139,7 @@ function mount(model){
   resize();home();render()
   new ResizeObserver(resize).observe(root)
   function mode(on,material=false){
+    if(applying&&!material){highlight([]);render()}
     applying=material
     $('materials').setAttribute('aria-pressed',String(material))
     $('finishes').hidden=!material
@@ -179,24 +184,47 @@ function mount(model){
   })
   $('materials').disabled=!parts.size
   $('finish').add(new Option('원래 재질',''),0)
+  const sliders=['transparency','gloss','grain'].map($)
+  let selected
   function selectPart(id){
+    if(selected!==id){
+      selected=id
+      highlight(parts.get(id).map(i=>group.children[i]))
+      render()
+    }
+    const m=group.children[id].material
+    const values=[1-m.opacity,1-m.roughness,m.bumpMap?m.bumpScale/.006:0]
+    sliders.forEach((input,i)=>{
+      input.value=Math.round(values[i]*100)
+      input.nextElementSibling.textContent=input.value+'%'
+    })
     $('part').value=String(id)
     $('finish').value=overrides[id]?.split(':')[0]||''
     $('tint').value='#'+group.children[id].material.color.getHexString()
   }
   $('part').onchange=()=>selectPart(Number($('part').value))
   $('materials').onclick=()=>{
+    selected=undefined
     mode(false,true)
     selectPart(Number($('part').value))
-    hint('부재를 탭하거나 목록에서 고른 뒤 재질과 색상을 변경하세요.')
+    $('receipt').hidden=true
   }
   function apply(id,key){
     const item=group.children[id]
-    const [preset,tint]=(key||'').split(':')
+    if(typeof key!=='string'&&key!==undefined)return
+    const [preset,tint,alpha,gloss,grain]=(key||'').split(':')
+    if([alpha,gloss,grain].some(v=>v!==undefined&&!/^(100|[0-9]{1,2})$/.test(v)))return
     if(!item?.isMesh||preset&&!Object.hasOwn(finishes,preset)||tint&&!/^#[0-9a-f]{6}$/i.test(tint))return
     if(item.material!==originals[id])item.material.dispose()
-    item.material=preset?finish(preset):tint?originals[id].clone():originals[id]
+    item.material=preset?finish(preset):key?originals[id].clone():originals[id]
     if(tint){item.material.color.set(tint);item.material.vertexColors=false}
+    const m=item.material
+    if(alpha!==undefined){
+      m.opacity=1-alpha/100;m.transparent=m.opacity<1;m.depthWrite=!m.transparent
+    }
+    if(gloss!==undefined)m.roughness=1-gloss/100
+    const strength=grain!==undefined?grain/100:({wood:.42,leather:.36,textile:.7,rubber:.18,concrete:.5,brick:.5}[preset]||0)
+    if(model.original&&strength)relief(item,preset,strength)
     if(!key||item.userData.original===key)delete overrides[id]
     else overrides[id]=key
   }
@@ -223,7 +251,14 @@ function mount(model){
   }
   $('finish').onchange=()=>changePart($('finish').value)
   $('tint').hidden=!model.original
-  $('tint').oninput=()=>changePart($('finish').value+':'+$('tint').value)
+  $('surfaceControls').hidden=!model.original
+  function adjust(color){
+    const active=overrides[Number($('part').value)]||''
+    const tint=color?$('tint').value:(active.split(':')[1]||'')
+    changePart([$('finish').value,tint,...sliders.map(s=>s.value)].join(':'))
+  }
+  $('tint').oninput=()=>adjust(true)
+  for(const slider of sliders)slider.oninput=()=>adjust(false)
   $('resetFinish').onclick=()=>changePart('')
   try{
     const saved=decodeURIComponent(location.hash.split('!')[1]||'')||sessionStorage.getItem('finish:'+activeUrl)
@@ -292,26 +327,46 @@ function mount(model){
     finally{$('cad').disabled=false}
   }
   if(model.original){
+    let dismissTimer
+    function receipt(title,detail='',duration=6500){
+      clearTimeout(dismissTimer)
+      $('progress').textContent=title
+      $('detail').textContent=detail
+      $('receipt').hidden=false
+      if(duration)dismissTimer=setTimeout(()=>$('receipt').hidden=true,duration)
+    }
+    $('dismiss').onclick=()=>$('receipt').hidden=true
     async function download(blob,name){
       const file=new File([blob],name,{type:blob.type||'application/octet-stream'})
+      const info=name+' · '+(file.size<1048576?Math.ceil(file.size/1024)+' KB':(file.size/1048576).toFixed(1)+' MB')
       if(navigator.maxTouchPoints&&navigator.canShare?.({files:[file]})){
-        try{await navigator.share({files:[file]});return}
-        catch(e){if(e.name==='AbortError')return}
+        try{
+          receipt('공유 메뉴에서 ‘파일에 저장’을 선택하세요',info,0)
+          await navigator.share({files:[file]})
+          receipt('공유 메뉴로 전달했습니다',info)
+          return
+        }catch(e){
+          if(e.name==='AbortError'){receipt('저장을 취소했습니다',name);return}
+        }
       }
       const a=document.createElement('a')
       a.href=URL.createObjectURL(blob);a.download=name
       document.body.append(a);a.click();a.remove()
       setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+      receipt('다운로드 요청 · 다운로드 목록을 확인하세요',info)
     }
     $('original').hidden=Boolean(model.isPreview)
     $('original').onclick=()=>download(model.original,model.name)
     $('cad').onclick=async()=>{
       $('cad').disabled=true
+      $('cad').textContent='준비 중…'
+      receipt('Rhino 8 파일 생성 및 검증 중…','',0)
       try{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
         const blob=await reviewArchive(model,{...overrides})
         await download(blob,model.name.replace(/\.[^.]+$/,'')+'-IDEASTAGE.3dm')
-      }catch{hint('3DM 파일을 만들 수 없습니다. 형상과 네트워크 연결을 확인해 주세요.')}
-      finally{$('cad').disabled=false}
+      }catch{receipt('3DM 저장 실패','형상 또는 네트워크 연결을 확인한 뒤 다시 시도하세요.',0)}
+      finally{$('cad').disabled=false;$('cad').textContent='3DM ↑'}
     }
     if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
   }else if(!embedded&&new URLSearchParams(location.search).get('download')==='3dm')$('cad').click()

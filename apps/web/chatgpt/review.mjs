@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {sampled,planarTrim} from './display-geometry.mjs'
 import {OBJLoader} from 'three/addons/loaders/OBJLoader.js'
 import {STLLoader} from 'three/addons/loaders/STLLoader.js'
 import initRhino from '../public/cad/rhino3dm.module.js'
@@ -30,22 +31,18 @@ function meshGeometry(mesh){
     }
     geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   }
-  geo.setIndex(indices);geo.computeVertexNormals()
-  return geo
-}
-// Only sample the full parameter domain when it is the actual face boundary.
-function sampled(surface){
-  const [a,b]=surface.domain(0),[c,d]=surface.domain(1)
-  const n=surface.degree(0)===1&&surface.degree(1)===1&&surface.isPlanar(1e-8)&&!surface.isClosed(0)&&!surface.isClosed(1)?4:48
-  const positions=[],indices=[]
-  for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
-    const k=positions.length/3
-    positions.push(...surface.pointAt(a+(b-a)*i/n,c+(d-c)*j/n))
-    if(i&&j)indices.push(k-n-2,k-1,k,k-n-2,k,k-n-1)
+  geo.setIndex(indices)
+  const ns=mesh.normals(),uv=mesh.textureCoordinates()
+  if(ns.count===vertices.count){
+    const values=[]
+    for(let i=0;i<ns.count;i++)values.push(...ns.get(i))
+    geo.setAttribute('normal',new T.Float32BufferAttribute(values,3))
+  }else geo.computeVertexNormals()
+  if(uv.count===vertices.count){
+    const values=[]
+    for(let i=0;i<uv.count;i++)values.push(...uv.get(i).slice(0,2))
+    geo.setAttribute('uv',new T.Float32BufferAttribute(values,2))
   }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setIndex(indices);geo.computeVertexNormals()
   return geo
 }
 function wire(curve,color=0x454746){
@@ -54,15 +51,21 @@ function wire(curve,color=0x454746){
   const points=Array.from({length:steps+1},(_,i)=>new T.Vector3(...curve.pointAt(a+(b-a)*i/steps)))
   return new T.Line(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color}))
 }
-function readRhino(r,bytes,group){
+async function readRhino(r,bytes,group){
   const doc=r.File3dm.fromByteArray(bytes)
   if(!doc)throw Error('읽을 수 없는 3DM 파일입니다.')
   let wires=0,skipped=0
+  const images=new Map()
+  let missingTexture=false
+  const paths=doc.embeddedFilePaths()
+  const kinds=new Set()
+  let samples=0
   try{
     const objects=doc.objects()
     for(let i=0;i<objects.count;i++){
       const item=objects.get(i),attr=item.attributes(),g=item.geometry()
-      const add=geometry=>{
+      const add=async geometry=>{
+        samples+=geometry.attributes.position.count
         const layer=doc.layers().findIndex(attr.layerIndex)
         const index=attr.materialSource===r.ObjectMaterialSource.MaterialFromLayer?(layer?.renderMaterialIndex??-1):attr.materialIndex
         const mat=index>=0&&index<doc.materials().count?doc.materials().get(index):null
@@ -71,7 +74,38 @@ function readRhino(r,bytes,group){
         const surface=material(geometry.attributes.color?0xffffff:color,mat?1-mat.transparency:1)
         surface.vertexColors=!!geometry.attributes.color
         surface.name=mat?.name||''
-        if(mat){surface.roughness=1-Math.min(1,mat.shine/255);surface.metalness=mat.reflectivity}
+        if(mat){
+          const p=mat.physicallyBased()
+          if(p?.supported){
+            const c=p.baseColor
+            if(!surface.vertexColors)surface.color.setRGB(c.r,c.g,c.b,T.SRGBColorSpace)
+            surface.roughness=p.roughness
+            surface.metalness=p.metallic
+            surface.opacity=p.opacity
+            surface.transparent=p.opacity<1
+            surface.depthWrite=!surface.transparent
+          }else{
+            surface.roughness=1-Math.min(1,mat.shine/255)
+            surface.metalness=mat.reflectivity
+          }
+          p?.delete()
+          const bitmap=mat.getBitmapTexture()
+          if(bitmap?.enabled){
+            const path=paths.find(path=>path===bitmap.fileName)
+            if(path&&geometry.attributes.uv){
+              if(!images.has(path)){
+                const data=doc.getEmbeddedFileAsBase64(path)
+                const mime=data?.startsWith('iVBOR')?'png':data?.startsWith('/9j/')?'jpeg':null
+                images.set(path,mime&&data.length<16000000?
+                  new T.TextureLoader().loadAsync('data:image/'+mime+';base64,'+data).catch(()=>null):null)
+              }
+              const map=await images.get(path)
+              if(map){map.colorSpace=T.SRGBColorSpace;surface.map=map}
+              else missingTexture=true
+            }else missingTexture=true
+          }
+          bitmap?.delete()
+        }
         const obj=new T.Mesh(geometry,surface)
         obj.name=attr.name||layer?.name||'부재'
         obj.userData.source=i
@@ -80,39 +114,50 @@ function readRhino(r,bytes,group){
       }
       try{
         if(!attr.visible||attr.isInstanceDefinitionObject)continue
-        if(g instanceof r.Mesh)add(meshGeometry(g))
+        if(g instanceof r.Mesh){kinds.add('메시');await add(meshGeometry(g))}
         else if(g instanceof r.Brep||g instanceof r.Extrusion){
+          kinds.add('Brep')
           const b=g instanceof r.Brep?g:g.toBrep(true)
           let incomplete=false
           try{
             const faces=b.faces()
             for(let j=0;j<faces.count;j++){
-              const face=faces.get(j),mesh=face.getMesh(r.MeshType.Any)
+              const face=faces.get(j)
+              let mesh,one,geometry
               try{
-                if(mesh&&mesh.faces().count)add(meshGeometry(mesh))
-                else{
-                  const one=face.duplicateFace(false)
-                  try{if(one?.isSurface)add(sampled(face));else incomplete=true}
-                  finally{one?.delete()}
+                one=face.duplicateFace(false)
+                if(one?.isSurface){
+                  try{geometry=sampled(face,samples>1800000?4096:80000)}catch{}
                 }
-              }finally{mesh?.delete();face.delete()}
+                if(!geometry){
+                  mesh=face.getMesh(r.MeshType.Render)||face.getMesh(r.MeshType.Any)
+                  if(mesh?.faces().count)geometry=meshGeometry(mesh)
+                  else if(one)geometry=planarTrim(face,one)
+                }
+                if(geometry)await add(geometry)
+                else incomplete=true
+              }finally{one?.delete();mesh?.delete();face.delete()}
             }
-            if(incomplete||b.isSolid){
+            if(incomplete){
               const edges=b.edges()
               for(let j=0;j<edges.count;j++){
                 const edge=edges.get(j)
                 try{group.add(wire(edge))}finally{edge.delete()}
               }
-              if(incomplete)wires++
+              wires++
             }
           }finally{if(b!==g)b.delete()}
-        }else if(g instanceof r.Surface)add(sampled(g))
+        }else if(g instanceof r.Surface){
+          kinds.add(g instanceof r.NurbsSurface?'NURBS':'곡면')
+          await add(sampled(g,samples>1800000?4096:80000))
+        }
         else if(g instanceof r.Curve)group.add(wire(g))
         else skipped++
       }finally{g?.delete();attr.delete();item.delete()}
     }
   }finally{doc.delete()}
-  return [wires&&'일부 트림 면은 모서리만 표시',skipped&&('미지원 객체 '+skipped+'개 생략')].filter(Boolean).join(' · ')
+  group.userData.kind='3DM · '+([...kinds].join(' + ')||'곡선')
+  return [missingTexture&&'일부 텍스처 미포함',wires&&'일부 트림 면은 모서리만 표시',skipped&&('미지원 객체 '+skipped+'개 생략')].filter(Boolean).join(' · ')
 }
 // Recover separate shells from anonymous OBJ exports using shared vertex indices.
 // Coincident but independently indexed parts stay independent.
@@ -144,18 +189,39 @@ function shells(text){
   for(const rows of groups.values())header.push('o 부재 '+(++n),rows.join('\n'))
   return header.join('\n')
 }
+// A triangle fan can fill the missing corners of concave OBJ polygons.
+// Project each polygon along its dominant normal; keep the original v/vt/vn tuples.
+export function triangulateObj(text){
+  if(!/^\s*f\s+\S+\s+\S+\s+\S+\s+[^#\s]/m.test(text))return text
+  const vertices=[]
+  return text.split(/\r?\n/).map(row=>{
+    const [op,...args]=row.split('#')[0].trim().split(/\s+/)
+    if(op==='v')vertices.push(new T.Vector3(...args.slice(0,3).map(Number)))
+    if(op!=='f'||args.length<4)return row
+    const pts=args.map(t=>{const i=Number(t.split('/')[0]);return vertices[i<0?vertices.length+i:i-1]})
+    if(pts.some(p=>!p))throw Error('원본 형식 오류')
+    const n=new T.Vector3(),tmp=new T.Vector3()
+    for(let i=0;i<pts.length;i++)n.add(tmp.crossVectors(pts[i],pts[(i+1)%pts.length]))
+    const axes=['x','y','z'].sort((a,b)=>Math.abs(n[a])-Math.abs(n[b]))
+    const poly=pts.map(p=>new T.Vector2(p[axes[0]],p[axes[1]]))
+    const flip=T.ShapeUtils.isClockWise(poly)
+    const triangles=T.ShapeUtils.triangulateShape(poly,[])
+    if(!triangles.length)return row
+    return triangles.map(t=>'f '+(flip?t.reverse():t).map(i=>args[i]).join(' ')).join('\n')
+  }).join('\n')
+}
 function readObj(text,group,mtl){
   // Embedded MTL only. Never fetch external mtllib or map_Kd paths.
   const library=new Map()
-  let entry,missing=false,texture=false
+  let entry,texture=false
   for(const row of (text+'\n'+mtl).split(/\r?\n/)){
     const [op,...args]=row.trim().replace(/^#\s*/,'').replace(/\s+#.*$/,'').trim().split(/\s+/)
     if(op==='map_Kd')texture=true
     if(op==='newmtl'){entry={};library.set(args.join(' '),entry)}
-    else if(entry&&['Kd','d','Tr','Pr','Pm'].includes(op)&&args.length&&args.every(v=>Number.isFinite(+v)))
-      entry[op]=args.map(v=>T.MathUtils.clamp(+v,0,1))
+    else if(entry&&['Kd','d','Tr','Pr','Pm','Ns'].includes(op)&&args.length&&args.every(v=>Number.isFinite(+v)))
+      entry[op]=args.map(v=>T.MathUtils.clamp(+v,0,op==='Ns'?1000:1))
   }
-  const src=new OBJLoader().parse(shells(text))
+  const src=new OBJLoader().parse(shells(triangulateObj(text)))
   for(const obj of [...src.children]){
     if(obj.isLine){group.add(obj);continue}
     if(!obj.isMesh)continue
@@ -169,10 +235,9 @@ function readObj(text,group,mtl){
       const hex=name.match(/(?:^|[_#-])([\da-f]{6})$/i)?.[1]
       const named=T.Color.NAMES[name.toLowerCase()]
       const color=def?.Kd?.length===3?new T.Color().setRGB(...def.Kd,T.SRGBColorSpace):hex?parseInt(hex,16):typeof named==='number'?named:undefined
-      if(color===undefined&&!part.attributes.color)missing=true
       const mat=material(part.attributes.color?0xffffff:color,def?.d?.[0]??(1-(def?.Tr?.[0]??0)))
       mat.name=name
-      mat.roughness=def?.Pr?.[0]??.8
+      mat.roughness=def?.Pr?.[0]??(def?.Ns?Math.sqrt(2/(def.Ns[0]+2)):.8)
       mat.metalness=def?.Pm?.[0]??0
       mat.vertexColors=!!part.attributes.color
       const mesh=new T.Mesh(part,mat)
@@ -181,7 +246,7 @@ function readObj(text,group,mtl){
     }
   }
   if(texture)return '외부 텍스처는 포함되지 않아 재질 기본색만 표시합니다.'
-  return missing?'색상 정보가 없는 부재는 기본색으로 표시됩니다.':''
+  return ''
 }
 export async function readOriginal(blob,name,mtl=''){
   if(!blob.size||blob.size>limit)throw Error('64MB 이하의 모델 파일을 선택하세요.')
@@ -198,7 +263,7 @@ export async function readOriginal(blob,name,mtl=''){
   }
   if(new TextDecoder().decode(bytes.slice(0,24)).startsWith('3D Geometry File Format')){
     if(!/\.3dm$/i.test(name))name='model.3dm'
-    warning=readRhino(await rhino(),bytes,group)
+    warning=await readRhino(await rhino(),bytes,group)
   }else if(/\.obj$/i.test(name)){
     warning=readObj(new TextDecoder().decode(bytes),group,mtl)
   }else if(/\.stl$/i.test(name)){

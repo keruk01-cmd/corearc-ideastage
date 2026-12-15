@@ -11,7 +11,7 @@ const renderMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,
 
 const tool={
   name:'review_file',title:'완성된 모델 보기 · 스케치',
-  description:previewRule+'Call review_file for a completed 3DM, OBJ or STL with an attachable ChatGPT file ID. For a local sandbox file use review_preview instead. Preserve the original file, geometry and materials. For OBJ include matching MTL text. Do not generate a separate preview image.',
+  description:previewRule+'Prefer the original completed 3DM with NURBS/Brep geometry, render meshes and materials whenever it has an attachable ChatGPT file ID. Accept original OBJ or STL too. For a local sandbox file use review_preview instead. Preserve the original file, geometry and materials. For OBJ include matching MTL text. Do not generate a separate preview image.',
   inputSchema:{type:'object',additionalProperties:false,required:['file'],properties:{mtl,file:{
     type:'object',additionalProperties:false,required:['download_url','file_id'],
     properties:{download_url:{type:'string'},file_id:{type:'string'},file_name:{type:'string'},mime_type:{type:'string'}}
@@ -21,7 +21,7 @@ const tool={
 }
 const previewTool={
   name:'review_preview',title:'모델 미리보기 · 스케치',
-  description:previewRule+'Call review_preview in the same turn for a model created in the ChatGPT sandbox without an attachable file ID. Export actual OBJ text from the finished geometry (mm, Z up; preserve o/g, usemtl and matching mtl or vertex RGB). Never substitute geometry or generate a separate illustration. Do not pass a path or URL.',
+  description:previewRule+'Call review_preview in the same turn for a model created in the ChatGPT sandbox without an attachable file ID. Export actual OBJ text from the finished geometry (mm, Z up; preserve o/g, usemtl and matching mtl or vertex RGB). Preserve exact silhouettes, trims and openings. Do not decimate, rebuild or use a proxy. If the exact data cannot fit, explain the limit instead of showing different geometry. Do not pass a path or URL.',
   inputSchema:{type:'object',additionalProperties:false,required:['obj'],properties:{
     mtl,obj:{type:'string',maxLength:1500000,description:'Actual OBJ text from the finished model, with newline-separated vertices and faces or polylines.'}
   }},
