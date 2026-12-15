@@ -1,0 +1,574 @@
+import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {base,decode} from './model.mjs'
+import {reviewArchive} from './review-export.mjs'
+import {readOriginal} from './review.mjs'
+import {instances,preview,finishes} from './surfaces.mjs'
+import {archive} from './archive.mjs'
+const $=id=>document.getElementById(id)
+const embedded=parent!==window
+const root=document.querySelector('main'), ink=$('ink'), ctx=ink.getContext('2d')
+let activeUrl, timer
+let loading=false
+let editing=()=>loading
+let lastAction=0
+let checking=false
+async function update(){
+  if(checking||document.hidden||editing()||Date.now()-lastAction<15000)return
+  checking=true
+  try{
+    const response=await fetch('/ideastage/view-release.json',{cache:'no-store',credentials:'omit'})
+    if(!response.ok)return
+    const {version}=await response.json()
+    const next=new URL(location.href)
+    if(!/^[a-f0-9]{12}$/.test(version)||version===document.querySelector('meta[name=build]').content||next.searchParams.get('release')===version)return
+    next.searchParams.set('release',version)
+    const probe=await fetch(next,{cache:'reload',credentials:'omit'})
+    if(!probe.ok||!(await probe.text()).includes('name="build" content="'+version+'"'))return
+    if(!document.hidden&&!editing()&&Date.now()-lastAction>=15000)location.replace(next)
+  }catch{
+    // Offline or partial release. Leave the current viewer intact.
+  }finally{checking=false}
+}
+function hint(text){
+  $('hint').textContent=text
+  $('hint').hidden=false
+  clearTimeout(timer)
+  timer=setTimeout(()=>$('hint').hidden=true,3500)
+}
+function finish(name='white'){
+  const [,color,opacity,roughness,metalness]=finishes[name]
+  return new T.MeshStandardMaterial({name:finishes[name][0],color,opacity,roughness,metalness,side:T.DoubleSide,transparent:opacity<1,depthWrite:opacity===1})
+}
+function build(parts){
+  const group=new T.Group()
+  const edge=new T.LineBasicMaterial({color:0x555651,transparent:true,opacity:0.62})
+  const cache=new Map()
+  for(const {p,net,rotation,center} of instances(parts)){
+    if(!cache.has(net))cache.set(net,preview(net))
+    const geo=cache.get(net)
+    const part=new T.Mesh(geo,finish(p.material))
+    part.rotation.copy(rotation)
+    part.position.copy(center)
+    part.userData.original=p.material||'white'
+    if(p.shape!=='sphere'&&p.shape!=='torus')part.add(new T.LineSegments(new T.EdgesGeometry(geo,28),edge))
+    group.add(part)
+  }
+  return group
+}
+function mount(model){
+  document.body.classList.add('model')
+  for(const target of [ink,$('scene')]){
+    for(const name of ['touchstart','touchmove','touchend','gesturestart','gesturechange','wheel']){
+      target.addEventListener(name,e=>{
+        if(e.cancelable)e.preventDefault()
+        e.stopPropagation()
+      },{passive:false})
+    }
+    // OrbitControls tracks moves and releases on ownerDocument. Only contain ink events.
+    if(target===ink)for(const name of ['pointerdown','pointermove','pointerup','pointercancel']){
+      target.addEventListener(name,e=>e.stopPropagation())
+    }
+  }
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(34,1,.001,200)
+  camera.up.set(0,0,1)
+  const renderer=new T.WebGLRenderer({canvas:$('scene'),antialias:true})
+  renderer.setClearColor(0xefefec)
+  const controls=new OrbitControls(camera,renderer.domElement)
+  controls.mouseButtons={LEFT:null,MIDDLE:T.MOUSE.PAN,RIGHT:T.MOUSE.ROTATE}
+  // Pencil uses the primary button. Keep Rhino mouse navigation unchanged.
+  $('scene').addEventListener('pointerdown',e=>{
+    controls.mouseButtons.LEFT=e.pointerType==='pen'?T.MOUSE.ROTATE:null
+  },true)
+  controls.maxDistance=60
+  controls.minDistance=.025
+  const group=model.original?model.group:build(model.parts)
+  const originals=group.children.map(item=>item.material)
+  const bounds=new T.Box3().setFromObject(group).getBoundingSphere(new T.Sphere())
+  group.scale.setScalar(1/bounds.radius)
+  group.position.copy(bounds.center).multiplyScalar(-1/bounds.radius)
+  const sky=new T.HemisphereLight(0xffffff,0xd0d4df,1.55)
+  sky.position.set(0,0,1)
+  const sun=new T.DirectionalLight(0xfffdfa,2.05)
+  sun.position.set(-4,-2,8)
+  scene.add(group,sky,sun)
+  const render=()=>renderer.render(scene,camera)
+  controls.addEventListener('change',render)
+  let strokes=[], view, drawing=false, pointer, w,h
+  let erasing=false,applying=false,busy=false
+  const overrides={}
+  editing=()=>Boolean(model.original)||drawing||strokes.length>0||pointer!==undefined||applying||Object.keys(overrides).length>0||$('cad').disabled
+  function home(){
+    controls.target.set(0,0,0)
+    camera.position.set(4,-6,3.6).setLength(4.1/Math.min(camera.aspect,1))
+    controls.update()
+  }
+  function paint(){
+    ctx.clearRect(0,0,w,h)
+    $('undo').disabled=!strokes.length
+    $('send').disabled=!strokes.some(s=>!s.erase)||busy
+    if(!drawing)return
+    ctx.lineJoin=ctx.lineCap='round'
+    for(const stroke of strokes){
+      ctx.globalCompositeOperation=stroke.erase?'destination-out':'source-over'
+      ctx.strokeStyle=stroke.color||'#e7391e'
+      ctx.lineWidth=stroke.width||2.8
+      ctx.beginPath()
+      for(const [x,y] of stroke.points||stroke)ctx.lineTo(w/2+x*h,h/2+y*h)
+      ctx.stroke()
+    }
+    ctx.globalCompositeOperation='source-over'
+  }
+  function resize(){
+    const d=Math.min(devicePixelRatio,2)
+    w=root.clientWidth;h=root.clientHeight
+    if(!w||!h)return
+    renderer.setPixelRatio(d)
+    renderer.setSize(w,h)
+    camera.aspect=w/h
+    camera.updateProjectionMatrix()
+    ink.width=w*d;ink.height=h*d
+    ink.style.width=w+'px';ink.style.height=h+'px'
+    ctx.setTransform(d,0,0,d,0,0)
+    render();paint()
+  }
+  resize();home();render()
+  new ResizeObserver(resize).observe(root)
+  function mode(on,material=false){
+    applying=material
+    $('materials').setAttribute('aria-pressed',String(material))
+    $('finishes').hidden=!material
+    $('pens').hidden=!on
+    document.body.classList.toggle('sketch',on)
+    drawing=on
+    pointer=undefined
+    controls.enabled=!on&&!material
+    ink.classList.toggle('on',on)
+    $('draw').setAttribute('aria-pressed',String(on))
+    $('orbit').setAttribute('aria-pressed',String(!on&&!material))
+    $('draw').textContent=!on&&strokes.length?'스케치 •':'스케치'
+    if(on&&strokes.length){
+      camera.position.copy(view.position);controls.target.copy(view.target);controls.update()
+    }else if(on){
+      view={position:camera.position.clone(),target:controls.target.clone()}
+    }
+    paint()
+  }
+  $('orbit').onclick=()=>mode(false)
+  $('draw').onclick=()=>mode(true)
+  $('home').onclick=()=>{mode(false);home()}
+  $('width').oninput=()=>$('weight').textContent=$('width').value
+  function erase(on){
+    erasing=on
+    $('erase').setAttribute('aria-pressed',String(on))
+  }
+  $('erase').onclick=()=>erase(!erasing)
+  $('color').oninput=()=>erase(false)
+  for(const [key,[name]] of Object.entries(finishes))$('finish').add(new Option(name,key))
+  const parts=new Map(),owner=new Map()
+  group.children.forEach((item,i)=>{
+    if(!item.isMesh)return
+    const source=item.userData.source??('mesh'+i)
+    if(!owner.has(source)){
+      owner.set(source,i)
+      parts.set(i,[])
+      const label=[item.name,item.material.name].filter(Boolean)
+      $('part').add(new Option((parts.size)+'. '+[...new Set(label)].join(' · '),i))
+    }
+    parts.get(owner.get(source)).push(i)
+  })
+  $('materials').disabled=!parts.size
+  $('finish').add(new Option('원래 재질',''),0)
+  function selectPart(id){
+    $('part').value=String(id)
+    $('finish').value=overrides[id]?.split(':')[0]||''
+    $('tint').value='#'+group.children[id].material.color.getHexString()
+  }
+  $('part').onchange=()=>selectPart(Number($('part').value))
+  $('materials').onclick=()=>{
+    mode(false,true)
+    selectPart(Number($('part').value))
+    hint('부재를 탭하거나 목록에서 고른 뒤 재질과 색상을 변경하세요.')
+  }
+  function apply(id,key){
+    const item=group.children[id]
+    const [preset,tint]=(key||'').split(':')
+    if(!item?.isMesh||preset&&!Object.hasOwn(finishes,preset)||tint&&!/^#[0-9a-f]{6}$/i.test(tint))return
+    if(item.material!==originals[id])item.material.dispose()
+    item.material=preset?finish(preset):tint?originals[id].clone():originals[id]
+    if(tint){item.material.color.set(tint);item.material.vertexColors=false}
+    if(!key||item.userData.original===key)delete overrides[id]
+    else overrides[id]=key
+  }
+  function saveFinish(){
+    render()
+    try{sessionStorage.setItem('finish:'+activeUrl,JSON.stringify(overrides))}catch{}
+  }
+  $('scene').addEventListener('pointerdown',e=>{
+    if(!applying||e.button!==0)return
+    const ray=new T.Raycaster()
+    ray.setFromCamera({x:2*e.offsetX/w-1,y:1-2*e.offsetY/h},camera)
+    const hit=ray.intersectObjects(group.children,false).find(hit=>hit.object.isMesh)
+    if(hit){
+      const index=group.children.indexOf(hit.object)
+      const id=owner.get(hit.object.userData.source??('mesh'+index))
+      if(model.original)selectPart(id)
+      else{apply(id,$('finish').value);saveFinish()}
+    }
+  })
+  function changePart(key){
+    const id=Number($('part').value)
+    for(const i of parts.get(id))apply(i,key)
+    selectPart(id);saveFinish()
+  }
+  $('finish').onchange=()=>changePart($('finish').value)
+  $('tint').hidden=!model.original
+  $('tint').oninput=()=>changePart($('finish').value+':'+$('tint').value)
+  $('resetFinish').onclick=()=>changePart('')
+  try{
+    const saved=decodeURIComponent(location.hash.split('!')[1]||'')||sessionStorage.getItem('finish:'+activeUrl)
+    if(saved){
+      for(const [id,key] of Object.entries(JSON.parse(saved)))if(/^\d+$/.test(id))apply(Number(id),key)
+      render()
+    }
+  }catch{}
+  // Retain the annotated viewpoint for a reload in this tab, scoped to this model.
+  const draft='ideastage:ink:'+activeUrl
+  function persist(){
+    try{
+      if(!strokes.length)sessionStorage.removeItem(draft)
+      else sessionStorage.setItem(draft,JSON.stringify({strokes,position:view.position.toArray(),target:view.target.toArray()}))
+    }catch{hint('이 탭에서는 스케치를 임시 저장할 수 없습니다.')}
+  }
+  try{
+    const data=JSON.parse(sessionStorage.getItem(draft))
+    if(data?.strokes?.length){
+      view={position:new T.Vector3().fromArray(data.position),target:new T.Vector3().fromArray(data.target)}
+      strokes=data.strokes
+      mode(true)
+    }
+  }catch{}
+  $('undo').onclick=()=>{strokes.pop();mode(true);persist()}
+  const point=e=>[(e.offsetX-w/2)/h,(e.offsetY-h/2)/h]
+  ink.onpointerdown=e=>{
+    if(pointer!==undefined||e.button!==0)return
+    ink.setPointerCapture(pointer=e.pointerId)
+    const [x,y]=point(e)
+    const size=Number($('width').value)
+    strokes.push({color:$('color').value,width:erasing?Math.max(14,size*3):size,erase:erasing,points:[[x,y],[x+.001,y]]})
+    paint()
+  }
+  ink.onpointermove=e=>{if(pointer===e.pointerId){strokes.at(-1).points.push(point(e));paint()}}
+  ink.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=undefined;persist()}}
+  function snapshot(){
+    if(strokes.length)mode(true)
+    render()
+    const out=document.createElement('canvas')
+    out.width=ink.width;out.height=ink.height
+    const c=out.getContext('2d')
+    c.drawImage(renderer.domElement,0,0)
+    c.drawImage(ink,0,0)
+    return out.toDataURL()
+  }
+  $('cad').onclick=async()=>{
+    if(embedded){
+      const url=activeUrl.replace('/view#','/view?download=3dm#')+'!'+encodeURIComponent(JSON.stringify(overrides))
+      if(window.openai?.openExternal)window.openai.openExternal({href:url})
+      else post('ui/open-link',{url},4)
+      return
+    }
+    $('cad').disabled=true
+    try{
+      const {default:init}=await import('/ideastage/cad/rhino3dm.module.js')
+      const r=await init({locateFile:file=>'/ideastage/cad/'+file})
+      const bytes=archive(r,model.parts,overrides)
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
+      a.download='IDEASTAGE-'+Date.now()+'.3dm'
+      a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+      hint('Rhino 8 파일 준비 완료 · 다운로드가 안 되면 3DM을 누르세요.')
+    }catch{hint('3DM 검증 또는 저장 실패 · 연결과 모델을 확인해 주세요.')}
+    finally{$('cad').disabled=false}
+  }
+  if(model.original){
+    async function download(blob,name){
+      const file=new File([blob],name,{type:blob.type||'application/octet-stream'})
+      if(navigator.maxTouchPoints&&navigator.canShare?.({files:[file]})){
+        try{await navigator.share({files:[file]});return}
+        catch(e){if(e.name==='AbortError')return}
+      }
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(blob);a.download=name
+      document.body.append(a);a.click();a.remove()
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+    }
+    $('original').hidden=Boolean(model.isPreview)
+    $('original').onclick=()=>download(model.original,model.name)
+    $('cad').onclick=async()=>{
+      $('cad').disabled=true
+      try{
+        const blob=await reviewArchive(model,{...overrides})
+        await download(blob,model.name.replace(/\.[^.]+$/,'')+'-IDEASTAGE.3dm')
+      }catch{hint('3DM 파일을 만들 수 없습니다. 형상과 네트워크 연결을 확인해 주세요.')}
+      finally{$('cad').disabled=false}
+    }
+    if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
+  }else if(!embedded&&new URLSearchParams(location.search).get('download')==='3dm')$('cad').click()
+  const imageBlob=data=>new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})
+  const note='이 스케치는 현재 모델에 대한 수정 참고 이미지입니다. 사용자의 채팅 내용을 함께 참고하세요.'
+  let attachedBy
+  const prior=window.openai?.widgetState?.privateContent
+  if(embedded&&prior?.sketchId&&prior.model===activeUrl){
+    attachedBy='widget'
+    $('attachment').hidden=false
+    $('send').textContent='다시 첨부'
+    $('thumb').alt='첨부된 스케치'
+    if(prior.preview?.startsWith('data:image/png;base64,'))$('thumb').src=prior.preview
+  }
+  async function stage(data){
+    const api=window.openai
+    if(api?.uploadFile&&api?.setWidgetState&&(!attachedBy||attachedBy==='widget')){
+      const miniature=document.createElement('canvas')
+      miniature.width=160;miniature.height=100
+      const ratio=Math.min(160/ink.width,100/ink.height)
+      const img=new Image()
+      img.src=data
+      await img.decode()
+      miniature.getContext('2d').drawImage(img,(160-ink.width*ratio)/2,(100-ink.height*ratio)/2,ink.width*ratio,ink.height*ratio)
+      const blob=imageBlob(data)
+      const {fileId}=await api.uploadFile(new File([blob],'IDEASTAGE-sketch.png',{type:'image/png'}))
+      if(!fileId)throw Error('upload')
+      await api.setWidgetState({modelContent:note,privateContent:{model:activeUrl,sketchId:fileId,preview:miniature.toDataURL()},imageIds:[fileId]})
+      attachedBy='widget'
+    }else{
+      await stageContext([{type:'text',text:note},{type:'image',mimeType:'image/png',data:data.split(',')[1]}])
+      attachedBy='context'
+    }
+  }
+  $('send').hidden=!embedded
+  $('send').onclick=async()=>{
+    if(busy)return
+    busy=true;paint()
+    let data
+    try{
+      data=snapshot()
+      await stage(data)
+      $('thumb').src=data
+      $('attachment').hidden=false
+      $('send').textContent='다시 첨부'
+      mode(false)
+      hint('스케치를 첨부했습니다. 채팅에 수정 내용을 입력하세요.')
+    }catch{
+      try{
+        if(attachedBy)throw Error('previous sketch active')
+        const blob=imageBlob(data)
+        await navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
+        hint('자동 첨부 미지원 · 복사한 스케치를 채팅에 붙여넣으세요.')
+      }catch{hint(attachedBy?'교체 실패 · 이전 스케치가 첨부되어 있습니다.':'스케치를 첨부할 수 없습니다. 스케치는 뷰어에 남아 있습니다.')}
+    }finally{busy=false;paint()}
+  }
+  $('remove').onclick=async()=>{
+    if(busy)return
+    busy=true
+    try{
+      if(attachedBy==='widget')await window.openai.setWidgetState({modelContent:'',privateContent:{},imageIds:[]})
+      else await stageContext([])
+      attachedBy=null
+      $('attachment').hidden=true
+      $('thumb').removeAttribute('src')
+      $('send').textContent='첨부'
+    }catch{hint('첨부 해제 실패 · 다시 시도하세요.')}
+    finally{busy=false;paint()}
+  }
+  $('status').hidden=true
+  $('retry').hidden=true
+  $('setup').hidden=true
+  document.querySelector('nav').hidden=document.querySelector('aside').hidden=false
+  if(!navigator.maxTouchPoints)hint('우클릭 드래그로 회전 · 휠로 확대')
+}
+function show(url){
+  if(activeUrl||!url?.startsWith(base))return
+  try{
+    const model=decode(new URL(url).hash.split('!')[0])
+    activeUrl=url
+    mount(model)
+  }catch{
+    $('status').textContent='모델을 열 수 없습니다. 링크와 WebGL 지원 여부를 확인해 주세요.'
+  }
+}
+let lastSource,toolInput,lastResult,lastMeta,pending
+function picker(message){
+  if(embedded){
+    $('setup').hidden=true
+    $('status').hidden=false
+    $('status').textContent=message||'모델을 불러오는 중…'
+    return
+  }
+  $('status').hidden=true
+  $('setup').hidden=false
+  $('library').hidden=!embedded||!window.openai?.selectFiles
+  if(message)$('instruction').textContent=message
+}
+async function openFile(source){
+  if(activeUrl||loading||!source)return
+  lastSource=source
+  $('retry').hidden=true
+  loading=true
+  $('choose').disabled=$('library').disabled=true
+  picker('원본을 읽고 있습니다…')
+  try{
+    let file=source
+    if(source.obj){
+      file=new Blob([source.obj],{type:'text/plain'})
+    }else if(source.fileBytes){
+      file=new Blob([Uint8Array.from(atob(source.fileBytes),c=>c.charCodeAt(0))])
+    }else if(source.fileId){
+      for(const delay of [100,300,700,1200]){
+        if(window.openai?.getFileDownloadUrl||pending)break
+        await new Promise(resolve=>setTimeout(resolve,delay))
+      }
+      if(pending)return
+      const {downloadUrl}=await window.openai.getFileDownloadUrl({fileId:source.fileId})
+      const url=new URL(downloadUrl)
+      if(url.protocol!=='https:'||!(/\.oaiusercontent\.com$/.test(url.hostname)||['files.openai.com','chatgpt.com'].includes(url.hostname)))throw Error()
+      const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)})
+      if(!response.ok||Number(response.headers.get('content-length'))>64*1024*1024)throw Error()
+      file=await response.blob()
+    }
+    const model=await readOriginal(file,source.fileName||source.name||'',source.mtl)
+    model.isPreview=Boolean(source.obj)
+    activeUrl='sha256:'+model.key
+    mount(model)
+  }catch(e){
+    activeUrl=null
+    picker(embedded?'모델을 표시하지 못했습니다. 대화에서 같은 모델의 미리보기를 다시 요청해 주세요.':
+      /^(64MB|읽을 수 없는|원본 형식|이 파일에)/.test(e.message)?e.message:'원본을 불러오지 못했습니다. 파일 형식을 확인해 주세요.')
+    $('retry').hidden=!embedded
+  }finally{
+    loading=false
+    $('choose').disabled=$('library').disabled=false
+    if(pending){const next=pending;pending=null;if(!activeUrl)openFile(next)}
+  }
+}
+$('retry').onclick=()=>openFile(lastSource)
+$('choose').onclick=()=>$('file').click()
+$('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+$('library').onclick=async()=>{
+  try{const files=await window.openai.selectFiles();await openFile(files?.[0])}
+  catch{picker('파일을 선택해 주세요.')}
+}
+function receive(data,meta){
+  if(activeUrl)return
+  if(data)lastResult=data
+  if(meta)lastMeta=meta
+  data=lastResult||{}
+  meta=lastMeta||{}
+  const args=toolInput||window.openai?.toolInput||{}
+  const mtl=meta.mtl||data.mtl||args.mtl
+  const fileId=data.fileId||args.file?.file_id
+  const fileName=data.fileName||args.file?.file_name
+  const fileBytes=meta.fileBytes
+  if(loading){
+    if(fileBytes&&!lastSource?.fileBytes)pending={fileId,fileName,mtl,fileBytes}
+    return
+  }
+  if(data.url)return show(data.url) // Read-only compatibility with historic conversations.
+  const obj=meta.obj||data.obj||args.obj
+  if(typeof obj==='string'&&obj.length&&obj.length<=1500000&&/^\s*v\s/m.test(obj)&&/^\s*[fl]\s/m.test(obj))
+    return openFile({obj,mtl,fileName:'preview.obj'})
+  if(fileId||fileBytes)return openFile({fileId,fileName,mtl,fileBytes})
+  if(data.picker)picker('이전 대화에 모델이 전달되지 않았습니다. 같은 모델의 미리보기를 다시 요청해 주세요.')
+}
+function post(method,params,id){
+  parent.postMessage({jsonrpc:'2.0',method,params,...(id?{id}:{})},'*')
+}
+let seq=10
+function stageContext(content){
+  return new Promise((resolve,reject)=>{
+    const id=++seq
+    const timeout=setTimeout(()=>done(false),6000)
+    function done(ok){
+      clearTimeout(timeout)
+      window.removeEventListener('message',receiveReply)
+      if(ok)resolve()
+      else reject(Error('context'))
+    }
+    function receiveReply(e){
+      if(e.source===parent&&e.data?.jsonrpc==='2.0'&&e.data.id===id)
+        done(!!e.data.result&&!e.data.error&&!e.data.result.isError)
+    }
+    window.addEventListener('message',receiveReply)
+    post('ui/update-model-context',{content},id)
+  })
+}
+let display='inline'
+function context(c){
+  const insets=c?.safeAreaInsets||c?.safeArea?.insets
+  for(const side of ['top','left','right','bottom']){
+    if(Number.isFinite(insets?.[side]))root.style.setProperty('--host'+side[0].toUpperCase()+side.slice(1),insets[side]+'px')
+  }
+  if(c?.displayMode){
+    display=c.displayMode
+    document.body.classList.toggle('inline',display==='inline')
+    document.body.classList.toggle('full',display==='fullscreen')
+    $('expand').textContent=display==='fullscreen'?'축소':'확대'
+  }
+}
+if(embedded){
+  document.body.classList.add('inline')
+  $('expand').hidden=false
+  function requestMode(mode){
+    post('ui/request-display-mode',{mode:display===mode?'inline':mode},2)
+  }
+  $('expand').onclick=()=>requestMode('fullscreen')
+  window.addEventListener('message',e=>{
+    if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
+    const {method,params,id,result,error}=e.data
+    if(id===1&&result){
+      post('ui/notifications/initialized',{})
+      context(result.hostContext)
+      post('ui/notifications/size-changed',{height:410})
+    }
+    if(id===2){
+      if(error&&window.openai?.requestDisplayMode)window.openai.requestDisplayMode({mode:display==='fullscreen'?'inline':'fullscreen'})
+      else if(error)hint('이 환경에서는 확대를 지원하지 않습니다.')
+      else context({displayMode:result?.mode||result?.displayMode})
+    }
+    if(id===4&&error)hint('대화의 모델 링크를 열고 3DM을 누르세요.')
+    if(method==='ui/notifications/host-context-changed')context(params)
+    if(method==='ui/notifications/tool-input'){toolInput=params?.arguments;receive()}
+    if(method==='ui/notifications/tool-result'){
+      if(params?.isError&&!activeUrl)picker('모델 데이터가 전달되지 않았습니다. 원본에서 다시 내보내야 합니다.')
+      else receive(params?.structuredContent,params?._meta)
+    }
+  })
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.5.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  picker()
+  const legacy=e=>{
+    const host=e?.detail?.globals||window.openai
+    context(host)
+    if(host?.toolInput)toolInput=host.toolInput
+    const result=host?.toolOutput
+    if(host?.toolInput||result||host?.toolResponseMetadata)
+      receive(result?.structuredContent||result,host?.toolResponseMetadata||result?._meta)
+  }
+  window.addEventListener('openai:set_globals',legacy);legacy()
+  for(const delay of [250,1200,3500])setTimeout(()=>{
+    if(!activeUrl&&!loading&&!lastSource)legacy()
+  },delay)
+  setTimeout(()=>{if(!activeUrl&&!loading&&$('retry').hidden)picker('모델 데이터가 아직 도착하지 않았습니다. 같은 모델의 미리보기를 다시 요청해 주세요.')},30000)
+}else{
+  if(location.protocol==='https:'){
+    const manifest=document.createElement('link')
+    manifest.rel='manifest';manifest.href='/ideastage/view.webmanifest'
+    document.head.append(manifest)
+    for(const event of ['pointerdown','pointermove','wheel','keydown'])window.addEventListener(event,()=>lastAction=Date.now(),{passive:true})
+    document.addEventListener('visibilitychange',update)
+    window.addEventListener('pageshow',update)
+    setInterval(update,90000)
+  }
+  if(location.hash.startsWith('#v1.'))show(base+location.hash.slice(4))
+  else picker()
+  window.addEventListener('hashchange',()=>location.reload())
+}

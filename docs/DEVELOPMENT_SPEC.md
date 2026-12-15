@@ -1,3 +1,5 @@
+ChatGPT용 IDEASTAGE는 [채팅 뷰어 명세와 검증 절차](../apps/web/chatgpt/README.md)를 따른다. 모델 생성과 수정은 ChatGPT가 독립적으로 수행한다. 아래 웹앱의 생성 파이프라인과 로그인 요건은 채팅 뷰어에 적용하지 않는다.
+
 최우선 전달 요구: [ADR 011](ADR/011-company-managed-ai.md) — corearc.kr/ideastage의 iPad 웹앱, 사용자 로그인 없음, 개발자가 회사 AI 자격증명을 서버에 연결하고 원격 업데이트. 개인 로그인 필수였던 ADR 010을 대체한다. 회사 자격증명과 실제 추론 검증은 별도다.
 
 최신 표시/입력: [ADR 008](ADR/008-view-surface-mouse-sketch.md) — Rhino 마우스, 표면 표시 안정화, 큰 스케치 썸네일과 우측 상단 삭제 X.

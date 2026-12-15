@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ideastage": {
+      "url": "https://corearc.kr/api/ideastage-mcp",
+      "extensions": {"com.openai":{"auth":{"type":"none"}}}
+    }
+  }
+}

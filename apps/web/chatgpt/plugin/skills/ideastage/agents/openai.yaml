@@ -1,0 +1,4 @@
+interface:
+  display_name: "IDEASTAGE"
+  short_description: "Review and annotate completed 3D files"
+  default_prompt: "Use $ideastage to open my original file for sketch review."

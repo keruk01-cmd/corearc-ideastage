@@ -1,0 +1,303 @@
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import initRhino from 'rhino3dm'
+import {archive} from './archive.mjs'
+import {readFile,writeFile} from 'node:fs/promises'
+import handler,{rpc} from './dist/api/ideastage-mcp.mjs'
+import {decode,link} from './model.mjs'
+import {fileURLToPath} from 'node:url'
+process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+import {example as model} from './example.mjs'
+const call=(method,params)=>rpc({id:1,jsonrpc:'2.0',method,params}).result
+const tool=call('tools/list').tools[0]
+const run=args=>call('tools/call',{name:tool.name,arguments:args})
+assert.equal(tool.name,'review_file')
+assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['file','mtl'])
+assert.equal(run(model),undefined)
+assert.equal(call('tools/call',{name:'show_model',arguments:model}),undefined)
+assert(run({}).isError)
+assert(run({file:{file_id:'file',download_url:'https://example.org/model'}}).isError)
+assert.deepEqual(tool.inputSchema.required,['file'])
+const preview=obj=>call('tools/call',{name:'review_preview',arguments:{obj}})
+assert(preview('/mnt/data/model.obj').isError)
+assert(preview('v 0 0 0\nf 1 2 3').isError)
+const shown=preview('v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 3 4\nf 2 4 3\nf 1 2 4')
+assert(shown.structuredContent.preview)
+const result=run({file:{file_id:'file_test',download_url:'https://files.openai.com/signed-test',file_name:'test.3dm'}})
+assert(!JSON.stringify(result).includes('signed-test'))
+const rhino=await initRhino()
+const allShapes=['box','sphere','cylinder','cone','torus','roof'].map((shape,i)=>({
+  shape,size:[6,4,1],center:[i*10,0,2],material:'glass',rotation:[0,0,30],
+  ...(shape==='roof'?{heights:[-1,0,1,0,1,0,1,0,-1]}:{})
+}))
+assert.throws(()=>link({parts:[{...allShapes[5],heights:[1]}]}))
+const recheck=rhino.File3dm.fromByteArray(archive(rhino,allShapes))
+assert.equal(recheck.objects().count,6)
+assert.equal(recheck.materials().get(0).name,'유리')
+const point=recheck.objects().get(1).geometry().pointAt(.5,1)
+assert(Math.abs(point[2]-2000)<.01)
+recheck.delete()
+function request(method,body,origin){
+  const res={setHeader(){},status(code){this.code=code;return this},json(value){this.value=value},end(){}}
+  handler({method,body,headers:{origin,'content-type':'application/json'}},res)
+  return res
+}
+const init={id:1,jsonrpc:'2.0',method:'initialize',params:{protocolVersion:'2025-06-18'}}
+assert.equal(request('POST',init).value.result.protocolVersion,'2025-06-18')
+assert.equal(request('GET').code,405)
+assert.equal(request('POST',init,'https://example.org').code,403)
+assert.equal(request('POST',{jsonrpc:'2.0',method:'notifications/initialized'}).code,202)
+assert.equal(request('POST',{}).code,400)
+const url=link(model)
+assert.deepEqual(decode(new URL(url).hash),model)
+for(const edit of [{shape:'other'},{count:500},{size:[1,0,2]},{step:null},{script:'bad'}])
+  assert.throws(()=>link({parts:[{...model.parts[0],...edit}]}))
+const html=call('resources/read',{uri:tool._meta.ui.resourceUri}).contents[0].text
+assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
+const demo=html.replace('<script>','<script>if(!location.hash)history.replaceState(null,"","'+new URL(url).hash+'");</script><script>')
+await writeFile('dist/study-demo.html',demo)
+const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+try{
+ const page=await browser.newPage({viewport:{width:580,height:720},hasTouch:true})
+ page.setDefaultTimeout(6000)
+ const errors=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ await page.goto(new URL('./dist/study-demo.html',import.meta.url).href)
+ await page.locator('#draw').click()
+ await page.mouse.move(180,330);await page.mouse.down();await page.mouse.move(340,260,{steps:12});await page.mouse.up()
+ const ink=()=>page.locator('#ink').evaluate(c=>c.toDataURL())
+ const marked=await ink()
+ await page.screenshot({path:'dist/review.png'})
+ await page.click('#erase')
+ await page.mouse.click(260,295)
+ assert.notEqual(await ink(),marked)
+ await page.click('#undo')
+ assert.equal(await ink(),marked)
+ await page.fill('#color','#0011ff')
+ await page.fill('#width','10')
+ await page.mouse.click(220,340)
+ assert.deepEqual(await page.locator('#ink').evaluate(c=>[...c.getContext('2d').getImageData(220,340,1,1).data]),[0,17,255,255])
+ await page.click('#undo')
+ await page.click('#orbit')
+ assert.notEqual(await ink(),marked)
+ await page.mouse.move(180,330);await page.mouse.down({button:'right'});await page.mouse.move(280,360,{steps:5});await page.mouse.up({button:'right'})
+ await page.click('#draw')
+ assert.equal(await ink(),marked)
+ await page.reload()
+ await page.waitForSelector('#ink.on')
+ assert.equal(await ink(),marked)
+ assert.equal(await page.locator('#save').count(),0)
+ await page.click('#undo')
+ assert(await page.isDisabled('#undo'))
+ const bytes=Buffer.from(archive(rhino,allShapes))
+ const headers={'access-control-allow-origin':'*'}
+ await page.route('https://files.openai.com/model',route=>route.fulfill({headers,body:bytes}))
+ await page.route('https://corearc.kr/ideastage/cad/rhino3dm.wasm',route=>route.fulfill({headers,path:'../public/cad/rhino3dm.wasm',contentType:'application/wasm'}))
+ await page.route('https://chatgpt.com/host',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
+ await page.goto('https://chatgpt.com/host')
+ await page.setContent('<iframe width="460" height="440"></iframe>')
+ const mountWidget=async(result,helper=false)=>page.evaluate(({html,result,helper})=>{
+   const frame=document.querySelector('iframe')
+   window.onmessage=e=>{
+     const reply=data=>frame.contentWindow.postMessage({jsonrpc:'2.0',...data},'*')
+     if(e.data.method==='ui/initialize')reply({id:1,result:{hostCapabilities:{message:{}},hostContext:{displayMode:'inline'}}})
+     if(e.data.method==='ui/notifications/initialized')reply({method:'ui/notifications/tool-result',params:result})
+     if(e.data.method==='ui/message')window.sent=true
+     if(e.data.method==='ui/update-model-context'){
+       window.contextLength=e.data.params.content[1]?.data.length??0
+       reply({id:e.data.id,result:{}})
+     }
+     if(e.data.method==='ui/request-display-mode')reply({id:2,result:{mode:'fullscreen'}})
+     if(e.data.method==='ui/open-link')window.exportUrl=e.data.params.url
+   }
+   frame.srcdoc=helper?html.replace('<script>','<script>window.openai={uploadFile:async file=>({fileId:file.size>1000?"sketch-id":null}),setWidgetState:s=>parent.staged=s,getFileDownloadUrl:async({fileId})=>({downloadUrl:fileId==="file_test"?"https://files.openai.com/model":""})};</script><script>'):html
+ },{html,result,helper})
+ await mountWidget(result,true)
+ const frame=page.frameLocator('iframe')
+ await frame.locator('#expand').waitFor({timeout:3500}).catch(async()=>{throw Error((await frame.locator('#instruction').innerText())+errors.join())})
+ await frame.locator('#expand').click()
+ await frame.locator('body.full').waitFor()
+ await frame.locator('#draw').click()
+ for(const selector of ['nav','#pens','aside']){
+   const box=await frame.locator(selector).boundingBox()
+   assert(box.y>=48&&box.y+box.height<320,JSON.stringify(box))
+ }
+ assert(await frame.locator('#ink').evaluate(c=>!c.dispatchEvent(new Event('touchmove',{cancelable:true,bubbles:true}))))
+ await frame.locator('#ink').tap({position:{x:260,y:260}})
+ await frame.locator('#send').click()
+ await frame.locator('#thumb').waitFor()
+ assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),['sketch-id'])
+ assert(!await page.evaluate(()=>window.sent))
+ await frame.locator('#remove').click()
+ await frame.locator('#attachment').waitFor({state:'hidden'})
+ assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
+ await frame.locator('#materials').click()
+ await frame.locator('#scene').tap({position:{x:230,y:220}})
+ const original=page.waitForEvent('download')
+ await frame.locator('#original').click()
+ assert(bytes.equals(await readFile(await (await original).path())))
+ async function exported(){
+   const event=page.waitForEvent('download')
+   await frame.locator('#cad').click()
+   const file=await event
+   assert.match(file.suggestedFilename(),/\.3dm$/)
+   const doc=rhino.File3dm.fromByteArray(await readFile(await file.path()))
+   assert.equal(doc.archiveVersion,80)
+   return doc
+ }
+ await frame.locator('#part').selectOption('0')
+ await frame.locator('#finish').selectOption('rubber')
+ const native=await exported()
+ assert(native.objects().get(0).geometry() instanceof rhino.NurbsSurface)
+ assert.equal(native.objects().count,6)
+ const matAt=(d,i)=>d.materials().get(d.objects().get(i).attributes().materialIndex)
+ assert.equal(matAt(native,0).name,'고무')
+ assert.equal(matAt(native,1).name,'유리')
+ native.delete()
+ const originalFetch=globalThis.fetch
+ const proxy={setHeader(){},status(){return this},json(obj){this.result=obj.result}}
+ try{
+   globalThis.fetch=async()=>new Response(bytes)
+   await handler({method:'POST',headers:{'content-type':'application/json'},body:{jsonrpc:'2.0',id:8,method:'tools/call',params:{name:'review_file',arguments:{file:{file_id:'f',file_name:'x.3dm',download_url:'https://files.openai.com/test'}}}}},proxy)
+ }finally{globalThis.fetch=originalFetch}
+ assert(bytes.equals(Buffer.from(proxy.result._meta.fileBytes,'base64')))
+ for(const res of [proxy.result,shown]){
+   await page.setContent('<iframe width="460" height="440"></iframe>')
+   await mountWidget(res)
+   await frame.locator('#expand').waitFor()
+   assert(!await frame.locator('#setup').isVisible())
+   assert(await frame.locator('#cad').isVisible())
+   assert.equal(await frame.locator('#original').isHidden(),res===shown)
+   await frame.locator('#expand').click()
+   await frame.locator('body.full').waitFor()
+   await frame.locator('#draw').click()
+   await frame.locator('#ink').tap({position:{x:210,y:220}})
+   assert(await frame.locator('#undo').isEnabled())
+ }
+ console.log('PASS automatic inline 3DM and OBJ, no picker or host file API, fullscreen ink')
+ await frame.locator('#send').click()
+ await page.waitForFunction(()=>window.contextLength>1000)
+ await frame.locator('#remove').click()
+ await page.waitForFunction(()=>window.contextLength===0)
+ assert(!await page.evaluate(()=>window.sent))
+ console.log('PASS staged image IDs and context fallback, removal without sending')
+ const shoe=preview(['# newmtl upper','# Kd 1 0 0','# newmtl sole','# Kd 0 0 1','o shoe',
+   'v 0 0 0','v 250 0 0','v 0 100 0','v 0 0 20','usemtl upper','f 1 2 3','usemtl sole','f 1 2 4'].join('\n'))
+ await page.setContent('<iframe width="460" height="440"></iframe>')
+ await mountWidget({structuredContent:shoe.structuredContent})
+ await frame.locator('#status').waitFor()
+ await page.evaluate(obj=>document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:{obj}}},'*'),shoe._meta.obj)
+ await frame.locator('#materials').click()
+ assert.equal(await frame.locator('#part option').count(),2)
+ assert.equal(await frame.locator('#tint').inputValue(),'#ff0000')
+ await frame.locator('#part').selectOption('1')
+ assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
+ await frame.locator('#finish').selectOption('leather')
+ await frame.locator('#tint').fill('#22cc55')
+ const edited=await exported()
+ assert.equal(edited.objects().count,2)
+ assert.equal(matAt(edited,0).diffuseColor.r,255)
+ assert.equal(matAt(edited,1).diffuseColor.g,204)
+ assert.equal(matAt(edited,1).name,'가죽')
+ assert.equal(edited.objects().get(0).geometry().vertices().get(1)[0],250)
+ edited.delete()
+ console.log('PASS late OBJ input, independent materials, Rhino 8 mesh and original surface copies')
+ await page.setContent('<iframe width="460" height="440"></iframe>')
+ await mountWidget(preview('v 0 0 0\nv 5 0 0\nv 0 5 0\nv 0 0 1\nv 5 0 1\nv 0 5 1\nf 1 2 3\nf 4 5 6'))
+ await frame.locator('#materials').click()
+ assert.equal(await frame.locator('#part option').count(),2)
+ console.log('PASS independent anonymous OBJ shells')
+ const sidecar=call('tools/call',{name:'review_preview',arguments:{
+   obj:'mtllib shoe.mtl\nv 0 0 0\nv 100 0 0\nv 0 30 0\nv 0 0 40\nusemtl cap\nf 1 2 3\nusemtl sole\nf 1 2 4',
+   mtl:'newmtl cap\nKd 0 1 0\nnewmtl sole\nKd 0 0 1'
+ }})
+ await page.setContent('<iframe width="460" height="440"></iframe>')
+ await mountWidget(sidecar)
+ await frame.locator('#materials').click()
+ assert.equal(await frame.locator('#tint').inputValue(),'#00ff00')
+ await frame.locator('#part').selectOption('1')
+ assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
+ await frame.locator('#orbit').click()
+ const scene=frame.locator('#scene')
+ const clip=await scene.boundingBox()
+ const capture=()=>page.screenshot({clip:{x:clip.x+100,y:clip.y+115,width:260,height:174}})
+ const cdp=await page.context().newCDPSession(page)
+ for(const kind of ['touch','pen','mouse','touch']){
+   const before=await capture()
+   if(kind==='touch'){
+     for(const [type,x] of [['touchStart',190],['touchMove',240],['touchMove',310],['touchEnd',0]])
+       await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:214}]:[]})
+   }else{
+     const button=kind==='pen'?'left':'right'
+     for(const [type,x] of [['mousePressed',190],['mouseMoved',260],['mouseMoved',310],['mouseReleased',310]])
+       await cdp.send('Input.dispatchMouseEvent',{type,x,y:214,pointerType:kind,button,buttons:type==='mouseReleased'?0:kind==='pen'?1:2,clickCount:1})
+   }
+   await page.waitForTimeout(100)
+   assert(!before.equals(await capture()),kind+' rotation did not change visible geometry')
+ }
+ console.log('PASS separate MTL and repeated touch, pen and right mouse orbit')
+ // A host may replay final input and widget metadata without structuredContent.
+ for(const replay of [{_meta:sidecar._meta},{structuredContent:{},_meta:sidecar._meta},{structuredContent:{preview:true,obj:sidecar._meta.obj,mtl:sidecar._meta.mtl}}]){
+   await page.setContent('<iframe width="460" height="440"></iframe>')
+   await mountWidget(replay)
+   await frame.locator('#orbit').waitFor({timeout:3000})
+   await frame.locator('#materials').click()
+   assert.equal(await frame.locator('#tint').inputValue(),'#00ff00')
+ }
+ console.log('PASS replay without preview flag and without tool-input')
+ const exportUrl=url.replace('/view#','/view?download=3dm#')+'!'+encodeURIComponent('{"0":"wood"}')
+ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8'))
+ let version=release.version
+ await page.clock.install()
+ await page.route('https://corearc.kr/**',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path.startsWith('/ideastage/cad/'))return route.fulfill({path:'../public/cad/'+path.split('/').pop(),contentType:path.endsWith('wasm')?'application/wasm':'text/javascript'})
+   if(path.endsWith('release.json'))return route.fulfill({json:{version}})
+   if(path.endsWith('/view'))return route.fulfill({contentType:'text/html',body:html.replaceAll(release.version,version)})
+   return route.fulfill({status:404})
+ })
+ await page.goto(url)
+ await page.waitForSelector('#draw')
+ const hash=new URL(page.url()).hash
+ await page.locator('#draw').click()
+ await page.touchscreen.tap(210,250)
+ await page.locator('#orbit').click()
+ version='0123456789ab'
+ await page.clock.fastForward(100000)
+ assert(!page.url().includes('release='))
+ await page.click('#draw')
+ await page.locator('#undo').click()
+ await page.locator('#orbit').click()
+ await page.clock.fastForward(100000)
+ await page.waitForURL(/release=0123456789ab/)
+ assert.equal(new URL(page.url()).hash,hash)
+ await page.waitForSelector('#draw')
+ assert.equal(await page.locator('meta[name=build]').getAttribute('content'),version)
+ const file=page.waitForEvent('download')
+ await page.goto(exportUrl)
+ const saved=await file
+ assert(saved.suggestedFilename().endsWith('.3dm'))
+ const doc=rhino.File3dm.fromByteArray(await readFile(await saved.path()))
+ assert.equal(doc.archiveVersion,80)
+ assert(Array.from({length:doc.materials().count},(_,i)=>doc.materials().get(i).name).includes('목재'))
+ assert(doc.objects().get(0).geometry() instanceof rhino.NurbsSurface)
+ doc.delete()
+ const fixtures=[
+   ['3dm',await readFile('../public/samples/F01-box/model.3dm')],
+   ['obj',Buffer.from('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n')],
+   ['stl',Buffer.from('solid test\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid test')]
+ ]
+ for(const [ext,buffer] of fixtures){
+   await page.goto('https://corearc.kr/ideastage/view?release='+version+'&fixture='+ext)
+   await page.setInputFiles('#file',{name:'original.'+ext,mimeType:'application/octet-stream',buffer})
+   await page.waitForSelector('#draw',{timeout:3500}).catch(async()=>{throw Error(ext+await page.innerText('#instruction'))})
+   const out=page.waitForEvent('download')
+   await page.click('#original')
+   assert(buffer.equals(await readFile(await (await out).path())))
+ }
+ console.log('PASS review-only file tool, byte-preserving original downloads for NURBS, Brep, OBJ and STL')
+ console.log('PASS NURBS 6 types, material, 3DM, expanded controls, touch capture, color, width and eraser')
+ console.log('PASS setup, touch, automatic update and draft protection')
+ assert.deepEqual(errors,[])
+ console.log('PASS model round trip, invalid inputs, viewer, ink restore, export, undo and simulated MCP host')
+}finally{await browser.close()}

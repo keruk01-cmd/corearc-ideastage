@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="build" content="__BUILD_ID__">
+<title>IDEASTAGE · 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efefec;color:#222;font:14px system-ui;user-select:none}
+main{height:100dvh;position:relative;overflow:hidden}body.inline main{height:410px}
+canvas{position:absolute;inset:0;touch-action:none}#ink{pointer-events:none}#ink.on{pointer-events:auto;cursor:crosshair}
+nav,aside{position:absolute;display:flex;gap:3px;padding:4px;background:#ffffffed;box-shadow:0 3px 18px #161a2414;border-radius:24px}
+html,body,main,canvas{overscroll-behavior:none}
+body.model{overflow:hidden}
+main{--top:max(10px,env(safe-area-inset-top),var(--hostTop,0px));--left:max(10px,env(safe-area-inset-left),var(--hostLeft,0px))}
+body.full main{--top:calc(max(52px,env(safe-area-inset-top),var(--hostTop,0px)) + 10px)}
+nav{top:var(--top);left:var(--left);flex-direction:column;border-radius:18px;max-height:calc(100% - var(--top) - var(--hostBottom,0px));overflow:auto;overscroll-behavior:contain}
+aside{right:max(10px,env(safe-area-inset-right),var(--hostRight,0px));top:var(--top)}
+nav button,aside button{padding:0 11px}
+nav button{min-width:62px;flex-shrink:0}
+#attachment{position:absolute;top:calc(var(--top) + 54px);right:max(10px,var(--hostRight,0px));width:146px;padding:5px;background:white;border-radius:14px;box-shadow:0 3px 18px #161a2414;text-align:center}
+#attachment img{display:block;width:100%;height:86px;object-fit:contain;border-radius:10px;background:#efefec}
+#attachment button{position:absolute;top:-4px;right:-4px;width:32px;line-height:32px;background:#242522;color:white;padding:0;font-size:20px}
+#attachment small{font-size:11px}body.sketch #attachment,#finishes:not([hidden])~#attachment{display:none}
+#expand{background:#232523;color:white}
+.palette{position:absolute;top:calc(var(--top) + 58px);left:calc(var(--left) + 88px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px;background:#fffe;border-radius:16px;box-shadow:0 3px 18px #161a2414;max-width:calc(100% - 122px)}
+.palette button{padding:0 10px}.palette input{width:44px;padding:2px;height:38px;touch-action:none}
+#width{width:84px}#weight{width:23px;text-align:center}
+#finish,#part{max-width:150px;font:600 14px system-ui;border:none;background:#eee;border-radius:12px;padding:9px}
+#finishes{max-width:min(360px,calc(100% - 106px))}#finishes select{min-width:0}#notice{width:max-content;max-width:85%;text-align:center}#undo,#send{display:none}body.sketch #undo,body.sketch #send:not([hidden]){display:block}
+body.sketch #draw{max-width:76px}
+body.full #hint{top:calc(var(--top) + 120px);bottom:auto;max-width:60%}
+@media(max-height:545px),(max-width:470px){
+nav button,aside button,.palette button{line-height:36px;padding:0 8px}
+.palette{left:calc(var(--left) + 76px);max-width:calc(100% - 100px)}
+#width{width:65px}#float{display:none}
+}
+@media(max-height:480px){body.full main{--top:max(40px,var(--hostTop,0px))}nav{max-height:calc(100dvh - var(--top) - 102px);overflow:auto}}
+button,a{font:600 13px system-ui;border:0;white-space:nowrap;padding:0 clamp(9px,2vw,16px);border-radius:22px;background:none;color:inherit;line-height:42px;text-decoration:none;cursor:pointer}
+button:hover,a:hover{background:#0001}button[aria-pressed=true]{background:#252624;color:white}#draw[aria-pressed=true]{background:#d43b23}
+button:disabled{opacity:.35;cursor:default}output{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:90%;text-align:center;pointer-events:none}
+[hidden]{display:none}#hint{top:auto;bottom:68px;font-size:12px;width:max-content;max-width:96%;background:#fff;padding:5px 10px;border-radius:12px}
+#setup{position:absolute;inset:0;overflow:auto;padding:8vh 24px 36px;user-select:text;z-index:2}
+#choose{background:#242522;color:white}
+#notice{position:absolute;left:50%;transform:translateX(-50%);bottom:22%;font-size:12px;background:#fff9;pointer-events:none}
+article{max-width:460px;margin:auto}h1{letter-spacing:-1px;font-size:30px;margin:8px 0}
+p{line-height:1.65;color:#535653}small{color:#666;font-size:12px}
+article a,article button{display:inline-block;background:white;border-radius:14px;margin:4px 0}
+article a.primary{background:#242522;color:white}details{margin:18px 0;line-height:1.6}
+summary{cursor:pointer;font-weight:600}input{width:100%;font:inherit;font-size:16px;border:0;border-radius:12px;padding:14px}
+form{display:flex;gap:6px;align-items:center;margin-top:24px}
+</style>
+<main>
+<section id="setup" hidden><article>
+<small>COREARC　/　ChatGPT</small>
+<h1>IDEASTAGE</h1>
+<p id="instruction">완성된 모델을 열어 수정할 곳을 그려 보세요. 원본 파일은 그대로 유지됩니다.</p>
+<input id="file" type="file" accept=".3dm,.obj,.stl" hidden>
+<button id="choose">원본 파일 열기</button>
+<button id="library" hidden>ChatGPT 파일</button>
+<p>3DM · OBJ · STL　/　최대 64MB</p>
+<small>뷰어 __BUILD_ID__ · 새 버전 자동 확인</small>
+</article></section>
+<canvas id="scene"></canvas><canvas id="ink"></canvas>
+<output id="status" role="status">모델을 불러오는 중…</output>
+<button id="retry" hidden style="position:absolute;top:62%;left:50%;transform:translateX(-50%);background:white">다시 불러오기</button>
+<output hidden id="hint"></output>
+<div id="notice" hidden></div>
+<aside hidden><button id="expand" hidden>확대</button><button id="original" hidden>원본 ↑</button><button id="cad">3DM ↑</button></aside>
+<nav hidden><button id="orbit" aria-pressed="true">회전</button><button id="draw" aria-pressed="false">스케치</button><button id="materials" aria-pressed="false">재질</button><button id="home">전체 보기</button><button id="send" hidden>첨부</button></nav>
+<div id="pens" class="palette" hidden>
+<input type="color" id="color" value="#e7391e" aria-label="펜 색상">
+<input type="range" id="width" min="1" max="18" value="3" aria-label="선 굵기"><span id="weight">3</span>
+<button id="erase" aria-pressed="false">지우개</button><button id="undo" disabled>취소</button>
+</div>
+<div id="finishes" class="palette" hidden><select id="part" aria-label="부재 선택"></select><select id="finish" aria-label="적용할 재질"></select><input type="color" id="tint" aria-label="재질 색상"><button id="resetFinish">부재 복원</button></div>
+<section hidden id="attachment" aria-label="채팅에 첨부한 스케치">
+<img id="thumb" alt="첨부된 스케치"><button id="remove" aria-label="스케치 첨부 해제">×</button>
+<small>채팅에 수정 내용을 입력하세요</small></section>
+</main>
+<script>/*APP*/</script>
+</html>

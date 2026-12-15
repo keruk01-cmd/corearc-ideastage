@@ -2,3 +2,8 @@
 *.md whitespace=-blank-at-eol
 # Preserve the upstream generated Rhino module without formatting edits.
 apps/web/public/cad/rhino3dm.module.js -whitespace
+# Keep viewer hashes and packaged text stable across Windows and Unix checkouts.
+apps/web/chatgpt/*.html text eol=lf
+apps/web/chatgpt/*.mjs text eol=lf
+apps/web/chatgpt/plugin/**/*.json text eol=lf
+apps/web/chatgpt/plugin/**/*.md text eol=lf

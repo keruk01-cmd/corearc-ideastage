@@ -1,4 +1,14 @@
-# idea stage
+# IDEASTAGE
+
+## ChatGPT에서 3D 모델 검토하기
+
+ChatGPT가 모델을 완성하면 IDEASTAGE가 같은 대화에서 원본 또는 동일 형상의 표시 사본을 엽니다. **확대 → 회전 → 스케치 → 첨부** 순서로 표시한 뒤 채팅에 수정할 내용을 입력하세요. 부재별 재질을 편집하고 Rhino 8 사본을 저장할 수 있습니다.
+
+[뷰어 사용법과 배포 절차](apps/web/chatgpt/README.md) · [ChatGPT 작업 지침](apps/web/chatgpt/project-instructions.md) · [버전별 검증 기록](docs/IMPLEMENTATION_STATUS.md)
+
+2026-12-15 기준으로 운영 서버와 Chrome 모의 호스트에서 표시를 확인했습니다. 실제 iPad ChatGPT에서 도구가 자동으로 호출되고 다음 대화에 스케치가 전달되는지는 검증 중입니다.
+
+## 기존 독립 웹앱
 
 스케치·사진·영상으로 **건축 스터디 모델을 생성·수정**하는 앱입니다. 모델 위에 바꿀 부분을 직접 그리고, 필요한 치수나 재질은 짧은 설명으로 덧붙일 수 있습니다.
 [운영 iPad 웹앱](https://corearc.kr/ideastage)은 Google 로그인 후 회사 API를 사용합니다. [배포 현황](docs/COREARC_DEPLOYMENT.md)과 [관리자 채팅 기록](docs/ADR/012-google-auth-chat-records.md)을 참고하세요.
