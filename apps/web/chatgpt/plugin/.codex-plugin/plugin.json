@@ -1,14 +1,14 @@
 {
   "name": "ideastage",
-  "version": "1.5.0",
-  "description": "Review completed 3D files and mark up views for feedback without modifying the source.",
+  "version": "1.6.0",
+  "description": "Review native Rhino NURBS and Brep 3DM files and mark up views for feedback without modifying the source.",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "IDEASTAGE",
     "logo": "./assets/ideastage.png",
     "composerIcon": "./assets/ideastage.png",
-    "shortDescription": "채팅에서 완성된 모델을 바로 보고 확대해 회전하거나 스케치하세요.",
-    "defaultPrompt": ["완성한 모델을 이 대화에서 바로 3D로 보여줘."]
+    "shortDescription": "채팅에서 NURBS 원본 3DM을 바로 보고 확대해 회전하거나 스케치하세요.",
+    "defaultPrompt": ["NURBS로 완성한 원본 3DM을 이 대화에서 바로 보여줘."]
   }
 }

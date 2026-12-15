@@ -6,12 +6,18 @@
 
 | 항목 | 2026-12-15 확인 결과 |
 | --- | --- |
-| 운영 MCP | 1.5.0 · `review_file`, `review_preview` |
-| 운영 뷰어 | `2b497d1ca57f` · [호스트 커밋 fdda805](https://github.com/keruk01-cmd/corearc_web/commit/fdda805) |
+| 운영 MCP | 1.6.0 · `review_file`, `review_3dm_bytes` |
+| 운영 뷰어 | `919b4e213750` · [호스트 커밋 156cef3](https://github.com/keruk01-cmd/corearc_web/commit/156cef3) |
 | 확인한 범위 | 운영 응답과 Chrome 모의 호스트에서 자동 표시, 회전, 재질, 스케치 첨부·해제, Rhino 8 저장 |
 | 미확인 범위 | 실제 iPad ChatGPT의 도구 호출, 위젯 캐시, 다음 대화의 스케치 수신, 파일 저장 |
 
 [사용법과 장애 구분](../apps/web/chatgpt/README.md) · [ChatGPT 작업 지침](../apps/web/chatgpt/project-instructions.md)
+
+## 2026-12-15 IDEASTAGE 1.6 원본 NURBS 3DM 전용
+
+ChatGPT 경로에서는 NURBS 곡면 또는 각 면을 NURBS로 평가할 수 있는 Brep으로 구성된 원본만 허용한다. 1.5의 OBJ 대체 표시와 메시 3DM 생성은 제거했다. 파일 ID가 없는 작은 원본은 전체 바이너리와 SHA-256을 사용한다. 원본을 받을 수 없으면 표시를 중단한다. 편집 없이 내보내는 Rhino 8 파일은 원본과 동일하고 재질을 변경하면 원본의 사본을 수정한 뒤 형상과 재질 연결을 재검증한다.
+
+로컬 Chrome에서 OBJ·STL, 메시 단독 및 숨긴 메시 혼합 3DM, 이전 미리보기 입력을 차단했다. 재질 편집 전후 NURBS 표본 좌표도 비교했다. 운영 MCP와 Chrome 모의 호스트에서 새 도구 목록, 해시 불일치 거부, 원본 표시 및 35개 NURBS 곡면이 든 파일의 바이트 일치를 검증했다. 개인 플러그인 게시 버전과 iPad 실기기에서의 자동 전달은 미확인이다.
 
 ## 2026-12-15 IDEASTAGE 1.5 곡면 및 재질 표시
 

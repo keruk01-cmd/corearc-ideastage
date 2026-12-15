@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {chromium} from 'playwright'
 import initRhino from 'rhino3dm'
 import {readFile} from 'node:fs/promises'
@@ -33,24 +34,27 @@ const {tools}=await call('tools/list')
 console.log('Live MCP server',serverInfo.name,serverInfo.version,tools.map(t=>t.name))
 assert.equal(serverInfo.name,'IDEASTAGE')
 assert.equal(serverInfo.version,manifest.version)
-assert.deepEqual(tools.map(t=>t.name).sort(),['review_file','review_preview'])
+assert.deepEqual(tools.map(t=>t.name).sort(),['review_3dm_bytes','review_file'])
 const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-4f61f1e0a201.html'
+const oldUri='ui://ideastage/model-2b497d1ca57f.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
 assert.equal(tool.name,'review_file')
-assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['file','mtl'])
+assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['file'])
 assert((await call('tools/call',{name:tool.name,arguments:{}})).isError)
-const inline=await call('tools/call',{name:'review_preview',arguments:{mtl:'newmtl cobalt\nKd 0 0 1',obj:'usemtl cobalt\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 3 4\nf 2 4 3\nf 1 2 4'}})
-assert(inline.structuredContent.preview&&inline._meta.obj&&inline._meta.mtl)
+assert((await call('tools/call',{name:'review_preview',arguments:{obj:'v 0 0 0'}})).isError)
 const wasm=await fetch(root+'/ideastage/cad/rhino3dm.wasm')
 assert.equal(wasm.headers.get('access-control-allow-origin'),'*')
 const rhino=await initRhino()
 const buffer=Buffer.from(archive(rhino,example.parts))
+const args={base64:buffer.toString('base64'),sha256:createHash('sha256').update(buffer).digest('hex')}
+const inline=await call('tools/call',{name:'review_3dm_bytes',arguments:args})
+assert(inline._meta.fileBytes===args.base64)
+assert((await call('tools/call',{name:'review_3dm_bytes',arguments:{...args,sha256:'0'.repeat(64)}})).isError)
 const input={name:'test.3dm',mimeType:'application/octet-stream',buffer}
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
 try{
@@ -77,12 +81,12 @@ try{
   await frame.locator('#expand').tap()
   await frame.locator('body.full').waitFor()
   assert(await frame.locator('#choose').isHidden())
-  assert.match(await frame.locator('#kind').textContent(),/표시 메시/)
+  assert.match(await frame.locator('#kind').textContent(),/NURBS/)
   await frame.locator('#materials').tap()
   await frame.locator('#surfaceControls summary').tap()
   for(const id of ['gloss','transparency','grain'])assert(await frame.locator('#'+id).isVisible())
   await frame.locator('#surfaceControls summary').tap()
-  assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
+  assert.equal(await frame.locator('#tint').inputValue(),'#faf9f5')
   await frame.locator('#orbit').tap()
   const shot=()=>page.screenshot({clip:{x:128,y:230,width:248,height:170}})
   const before=await shot()
@@ -102,18 +106,20 @@ try{
   assert(await page.evaluate(()=>window.attached>1000&&!window.sent))
   await frame.locator('#remove').tap()
   await page.waitForFunction(()=>window.attached===0)
-  console.log('PASS production MTL and sketch staging without message submission')
-  const meshDownload=page.waitForEvent('download')
+  console.log('PASS production 3DM and sketch staging without message submission')
+  const nativeDownload=page.waitForEvent('download')
   await frame.locator('#cad').tap()
-  const meshFile=rhino.File3dm.fromByteArray(await readFile(await (await meshDownload).path()))
-  assert.equal(meshFile.archiveVersion,80)
-  assert(meshFile.objects().get(0).geometry() instanceof rhino.Mesh)
-  meshFile.delete()
+  const saved=await readFile(await (await nativeDownload).path())
+  assert(buffer.equals(saved))
+  const nativeFile=rhino.File3dm.fromByteArray(saved)
+  assert.equal(nativeFile.archiveVersion,80)
+  assert(nativeFile.objects().get(0).geometry() instanceof rhino.NurbsSurface)
+  nativeFile.delete()
   assert.match(await frame.locator('#progress').innerText(),/다운로드 요청/)
   await frame.locator('#dismiss').tap()
-  console.log('PASS live inline preview to Rhino 8 mesh')
+  console.log('PASS live native NURBS 3DM byte-for-byte download')
   console.log('PASS production resource in simulated host: inline model, expand, touch orbit, sketch')
-  for(const [method,params] of [['tool-input',{arguments:inline._meta}],['tool-result',{_meta:inline._meta}]]){
+  for(const [method,params] of [['tool-input',{arguments:args}],['tool-result',{_meta:inline._meta}]]){
     await page.evaluate(({method,params,html})=>{
       const frame=document.createElement('iframe')
       frame.style='width:480px;height:620px'
@@ -127,7 +133,7 @@ try{
       frame.srcdoc=html
     },{method,params,html})
     await frame.locator('#materials').tap()
-    assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
+    assert.equal(await frame.locator('#tint').inputValue(),'#faf9f5')
     console.log('PASS live preview from '+method+' alone')
   }
   await page.goto(root+'/ideastage/view')

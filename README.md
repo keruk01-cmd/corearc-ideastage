@@ -2,7 +2,7 @@
 
 ## ChatGPT에서 3D 모델 검토하기
 
-ChatGPT가 모델을 완성하면 IDEASTAGE가 같은 대화에서 원본 또는 동일 형상의 표시 사본을 엽니다. **확대 → 회전 → 스케치 → 첨부** 순서로 표시한 뒤 채팅에 수정할 내용을 입력하세요. 부재별 재질을 편집하고 Rhino 8 사본을 저장할 수 있습니다.
+ChatGPT가 NURBS 곡면 또는 Brep으로 구성된 3DM을 완성하면 IDEASTAGE가 같은 대화에서 원본을 엽니다. 독립 메시가 포함된 파일은 거부합니다. **확대 → 회전 → 스케치 → 첨부** 순서로 표시한 뒤 채팅에 수정할 내용을 입력하세요. 부재별 재질을 편집하고 Rhino 8 사본을 저장할 수 있습니다.
 
 [뷰어 사용법과 배포 절차](apps/web/chatgpt/README.md) · [ChatGPT 작업 지침](apps/web/chatgpt/project-instructions.md) · [버전별 검증 기록](docs/IMPLEMENTATION_STATUS.md)
 

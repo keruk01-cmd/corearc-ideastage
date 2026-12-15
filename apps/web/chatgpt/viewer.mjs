@@ -90,7 +90,7 @@ function mount(model){
   group.position.copy(bounds.center).multiplyScalar(-1/bounds.radius)
   const highlight=selection()
   studio(renderer,scene)
-  $('kind').textContent=model.group?.userData.kind||(model.isPreview?'OBJ · 표시 메시':model.original?model.name.split('.').pop().toUpperCase()+' · 메시':'')
+  $('kind').textContent=model.group?.userData.kind||'이전 설계 링크'
   const sky=new T.HemisphereLight(0xffffff,0xd0d4df,.65)
   sky.position.set(0,0,1)
   const sun=new T.DirectionalLight(0xfffdfa,1.45)
@@ -355,7 +355,7 @@ function mount(model){
       setTimeout(()=>URL.revokeObjectURL(a.href),60000)
       receipt('다운로드 요청 · 다운로드 목록을 확인하세요',info)
     }
-    $('original').hidden=Boolean(model.isPreview)
+    $('original').hidden=false
     $('original').onclick=()=>download(model.original,model.name)
     $('cad').onclick=async()=>{
       $('cad').disabled=true
@@ -474,10 +474,14 @@ async function openFile(source){
   picker('원본을 읽고 있습니다…')
   try{
     let file=source
-    if(source.obj){
-      file=new Blob([source.obj],{type:'text/plain'})
-    }else if(source.fileBytes){
+    if(source.fileBytes){
+      if(typeof source.fileBytes!=='string'||source.fileBytes.length>2800000)throw Error('원본 전송 크기 초과')
       file=new Blob([Uint8Array.from(atob(source.fileBytes),c=>c.charCodeAt(0))])
+      if(source.sha256){
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))
+        if(Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')!==source.sha256.toLowerCase())
+          throw Error('원본 3DM 데이터가 일치하지 않습니다.')
+      }
     }else if(source.fileId){
       for(const delay of [100,300,700,1200]){
         if(window.openai?.getFileDownloadUrl||pending)break
@@ -491,15 +495,14 @@ async function openFile(source){
       if(!response.ok||Number(response.headers.get('content-length'))>64*1024*1024)throw Error()
       file=await response.blob()
     }
-    const model=await readOriginal(file,source.fileName||source.name||'',source.mtl)
-    model.isPreview=Boolean(source.obj)
+    const model=await readOriginal(file,source.fileName||source.name||'')
     activeUrl='sha256:'+model.key
     mount(model)
   }catch(e){
     activeUrl=null
-    picker(embedded?'모델을 표시하지 못했습니다. 대화에서 같은 모델의 미리보기를 다시 요청해 주세요.':
-      /^(64MB|읽을 수 없는|원본 형식|이 파일에)/.test(e.message)?e.message:'원본을 불러오지 못했습니다. 파일 형식을 확인해 주세요.')
-    $('retry').hidden=!embedded
+    const invalid=/^(64MB|읽을 수 없는|NURBS|메시 객체|이 파일에|원본 3DM 데이터)/.test(e.message)
+    picker(invalid?e.message:'원본 3DM을 읽지 못했습니다. 파일 전달 상태와 연결을 확인하세요.')
+    $('retry').hidden=!embedded||invalid
   }finally{
     loading=false
     $('choose').disabled=$('library').disabled=false
@@ -520,20 +523,18 @@ function receive(data,meta){
   data=lastResult||{}
   meta=lastMeta||{}
   const args=toolInput||window.openai?.toolInput||{}
-  const mtl=meta.mtl||data.mtl||args.mtl
   const fileId=data.fileId||args.file?.file_id
   const fileName=data.fileName||args.file?.file_name
   const fileBytes=meta.fileBytes
   if(loading){
-    if(fileBytes&&!lastSource?.fileBytes)pending={fileId,fileName,mtl,fileBytes}
+    if(fileBytes&&!lastSource?.fileBytes)pending={fileId,fileName,fileBytes}
     return
   }
-  if(data.url)return show(data.url) // Read-only compatibility with historic conversations.
-  const obj=meta.obj||data.obj||args.obj
-  if(typeof obj==='string'&&obj.length&&obj.length<=1500000&&/^\s*v\s/m.test(obj)&&/^\s*[fl]\s/m.test(obj))
-    return openFile({obj,mtl,fileName:'preview.obj'})
-  if(fileId||fileBytes)return openFile({fileId,fileName,mtl,fileBytes})
-  if(data.picker)picker('이전 대화에 모델이 전달되지 않았습니다. 같은 모델의 미리보기를 다시 요청해 주세요.')
+  if(fileId||fileBytes)return openFile({fileId,fileName,fileBytes})
+  if(typeof args.base64==='string'&&args.base64.length<=1800000&&typeof args.sha256==='string'&&/^[a-f0-9]{64}$/i.test(args.sha256))
+    return openFile({fileBytes:args.base64,sha256:args.sha256,fileName:'model.3dm'})
+  if(data.preview||meta.obj||data.obj||args.obj||data.url||data.picker)
+    picker('이전 미리보기에는 원본 3DM이 없습니다. NURBS 원본을 전달해야 합니다.')
 }
 function post(method,params,id){
   parent.postMessage({jsonrpc:'2.0',method,params,...(id?{id}:{})},'*')
@@ -598,7 +599,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.5.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.6.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai
@@ -612,7 +613,7 @@ if(embedded){
   for(const delay of [250,1200,3500])setTimeout(()=>{
     if(!activeUrl&&!loading&&!lastSource)legacy()
   },delay)
-  setTimeout(()=>{if(!activeUrl&&!loading&&$('retry').hidden)picker('모델 데이터가 아직 도착하지 않았습니다. 같은 모델의 미리보기를 다시 요청해 주세요.')},30000)
+  setTimeout(()=>{if(!activeUrl&&!loading&&!lastSource&&!lastResult&&!lastMeta&&$('retry').hidden)picker('모델 데이터가 아직 도착하지 않았습니다. NURBS 원본 3DM이 필요합니다.')},30000)
 }else{
   if(location.protocol==='https:'){
     const manifest=document.createElement('link')

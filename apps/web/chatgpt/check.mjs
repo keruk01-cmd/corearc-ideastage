@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import initRhino from 'rhino3dm'
 import {sampled,planarTrim} from './display-geometry.mjs'
-import {readOriginal} from './review.mjs'
+import {createHash} from 'node:crypto'
 import {archive} from './archive.mjs'
 import {readFile,writeFile} from 'node:fs/promises'
 import handler,{rpc} from './dist/api/ideastage-mcp.mjs'
@@ -14,7 +14,7 @@ const call=(method,params)=>rpc({id:1,jsonrpc:'2.0',method,params}).result
 const tool=call('tools/list').tools[0]
 const run=args=>call('tools/call',{name:tool.name,arguments:args})
 assert.equal(tool.name,'review_file')
-assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['file','mtl'])
+assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['file'])
 assert.equal(run(model),undefined)
 assert.equal(call('tools/call',{name:'show_model',arguments:model}),undefined)
 assert(run({}).isError)
@@ -23,8 +23,11 @@ assert.deepEqual(tool.inputSchema.required,['file'])
 const preview=obj=>call('tools/call',{name:'review_preview',arguments:{obj}})
 assert(preview('/mnt/data/model.obj').isError)
 assert(preview('v 0 0 0\nf 1 2 3').isError)
-const shown=preview('v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 3 4\nf 2 4 3\nf 1 2 4')
-assert(shown.structuredContent.preview)
+assert(preview('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3').isError)
+assert.deepEqual(call('tools/list').tools.map(t=>t.name),['review_file','review_3dm_bytes'])
+assert(run({file:{file_id:'file',download_url:'https://files.openai.com/test',file_name:'test.obj'}}).isError)
+const direct=(data,sha256=createHash('sha256').update(data).digest('hex'))=>call('tools/call',{name:'review_3dm_bytes',arguments:{base64:data.toString('base64'),sha256}})
+assert(direct(Buffer.from('not a 3dm')).isError)
 const result=run({file:{file_id:'file_test',download_url:'https://files.openai.com/signed-test',file_name:'test.3dm'}})
 assert(!JSON.stringify(result).includes('signed-test'))
 const rhino=await initRhino()
@@ -44,12 +47,7 @@ const rhino=await initRhino()
  const face=box.objects().get(0).geometry().faces().get(0)
  assert.equal(planarTrim(face,face.duplicateFace(false)).index.count,6)
  box.delete()
- const concave=await readOriginal(new Blob(['v 0 0 0\nv 3 0 0\nv 3 3 0\nv 2 3 0\nv 2 1 0\nv 1 1 0\nv 1 3 0\nv 0 3 0\nf 1 2 3 4 5 6 7 8']),'u.obj')
- const v=concave.group.children[0].geometry.attributes.position
- let area=0
- for(let i=0;i<v.count;i+=3)area+=Math.abs((v.getX(i+1)-v.getX(i))*(v.getY(i+2)-v.getY(i))-(v.getY(i+1)-v.getY(i))*(v.getX(i+2)-v.getX(i)))/2
- assert.equal(area,7)
- console.log('PASS planar boundary and concave OBJ cutout')
+ console.log('PASS planar Brep boundary')
 }
 const allShapes=['box','sphere','cylinder','cone','torus','roof'].map((shape,i)=>({
   shape,size:[6,4,1],center:[i*10,0,2],material:'glass',rotation:[0,0,30],
@@ -115,6 +113,9 @@ try{
  await page.click('#undo')
  assert(await page.isDisabled('#undo'))
  const bytes=Buffer.from(archive(rhino,allShapes))
+ const shown=direct(bytes)
+ assert(direct(bytes,'0'.repeat(64)).isError)
+ assert(bytes.equals(Buffer.from(shown._meta.fileBytes,'base64')))
  const headers={'access-control-allow-origin':'*'}
  await page.route('https://files.openai.com/model',route=>route.fulfill({headers,body:bytes}))
  await page.route('https://corearc.kr/ideastage/cad/rhino3dm.wasm',route=>route.fulfill({headers,path:'../public/cad/rhino3dm.wasm',contentType:'application/wasm'}))
@@ -200,33 +201,33 @@ try{
    await frame.locator('#expand').waitFor()
    assert(!await frame.locator('#setup').isVisible())
    assert(await frame.locator('#cad').isVisible())
-   assert.equal(await frame.locator('#original').isHidden(),res===shown)
+   assert(await frame.locator('#original').isVisible())
    await frame.locator('#expand').click()
    await frame.locator('body.full').waitFor()
    await frame.locator('#draw').click()
    await frame.locator('#ink').tap({position:{x:210,y:220}})
    assert(await frame.locator('#undo').isEnabled())
  }
- console.log('PASS automatic inline 3DM and OBJ, no picker or host file API, fullscreen ink')
+ console.log('PASS automatic inline 3DM file and verified bytes, no picker or host file API, fullscreen ink')
  await frame.locator('#send').click()
  await page.waitForFunction(()=>window.contextLength>1000)
  await frame.locator('#remove').click()
  await page.waitForFunction(()=>window.contextLength===0)
  assert(!await page.evaluate(()=>window.sent))
  console.log('PASS staged image IDs and context fallback, removal without sending')
- const shoe=preview(['# newmtl upper','# Kd 1 0 0','# newmtl sole','# Kd 0 0 1','o shoe',
-   'v 0 0 0','v 250 0 0','v 0 100 0','v 0 0 20','usemtl upper','f 1 2 3','usemtl sole','f 1 2 4'].join('\n'))
+ const pair=Buffer.from(archive(rhino,[{shape:'box',center:[-1,0,0],size:[1.6,2,2],material:'wood'},{shape:'sphere',center:[1,0,0],size:[1.6,2,2],material:'glass'}]))
+ const shoe=direct(pair)
  await page.setContent('<iframe width="460" height="440"></iframe>')
  await mountWidget({structuredContent:shoe.structuredContent})
  await frame.locator('#status').waitFor()
- await page.evaluate(obj=>document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:{obj}}},'*'),shoe._meta.obj)
+ await page.evaluate(res=>document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:res},'*'),shoe)
  await frame.locator('#materials').click()
  assert.equal(await frame.locator('#part option').count(),2)
- assert.equal(await frame.locator('#tint').inputValue(),'#ff0000')
+ assert.equal(await frame.locator('#tint').inputValue(),'#c18a56')
  const highlighted=()=>page.screenshot({clip:{x:106,y:166,width:134,height:103}})
  const firstHighlight=await highlighted()
  await frame.locator('#part').selectOption('1')
- assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
+ assert.equal(await frame.locator('#tint').inputValue(),'#89cce1')
  assert(!firstHighlight.equals(await highlighted()),'selection highlight must follow the selected part')
  await frame.locator('#finish').selectOption('leather')
  await frame.locator('#tint').fill('#22cc55')
@@ -244,28 +245,17 @@ try{
  assert(pbr.supported&&Math.abs(pbr.opacity-.68)<.01&&Math.abs(pbr.roughness-.22)<.01)
  pbr.delete()
  assert.equal(edited.objects().count,2)
- assert.equal(matAt(edited,0).diffuseColor.r,255)
+ assert.equal(matAt(edited,0).name,'목재')
  assert.equal(matAt(edited,1).diffuseColor.g,204)
  assert.equal(matAt(edited,1).name,'가죽')
- assert.equal(edited.objects().get(0).geometry().vertices().get(1)[0],250)
- edited.delete()
- console.log('PASS late OBJ input, independent materials, Rhino 8 mesh and original surface copies')
- await page.setContent('<iframe width="460" height="440"></iframe>')
- await mountWidget(preview('v 0 0 0\nv 5 0 0\nv 0 5 0\nv 0 0 1\nv 5 0 1\nv 0 5 1\nf 1 2 3\nf 4 5 6'))
- await frame.locator('#materials').click()
- assert.equal(await frame.locator('#part option').count(),2)
- assert(await frame.locator('#notice').isHidden())
- console.log('PASS independent anonymous OBJ shells')
- const sidecar=call('tools/call',{name:'review_preview',arguments:{
-   obj:'mtllib shoe.mtl\nv 0 0 0\nv 100 0 0\nv 0 30 0\nv 0 0 40\nusemtl cap\nf 1 2 3\nusemtl sole\nf 1 2 4',
-   mtl:'newmtl cap\nKd 0 1 0\nnewmtl sole\nKd 0 0 1'
- }})
- await page.setContent('<iframe width="460" height="440"></iframe>')
- await mountWidget(sidecar)
- await frame.locator('#materials').click()
- assert.equal(await frame.locator('#tint').inputValue(),'#00ff00')
- await frame.locator('#part').selectOption('1')
- assert.equal(await frame.locator('#tint').inputValue(),'#0000ff')
+ const beforeDoc=rhino.File3dm.fromByteArray(pair)
+ for(let i=0;i<2;i++){
+   const before=beforeDoc.objects().get(i).geometry(),after=edited.objects().get(i).geometry()
+   assert(after instanceof rhino.NurbsSurface)
+   for(const u of [.1,.5,.9])assert.deepEqual(before.pointAt(u,.3),after.pointAt(u,.3))
+ }
+ beforeDoc.delete();edited.delete()
+ console.log('PASS native NURBS and material-only changes after round trip')
  await frame.locator('#orbit').click()
  const scene=frame.locator('#scene')
  const clip=await scene.boundingBox()
@@ -284,16 +274,27 @@ try{
    await page.waitForTimeout(100)
    assert(!before.equals(await capture()),kind+' rotation did not change visible geometry')
  }
- console.log('PASS separate MTL and repeated touch, pen and right mouse orbit')
- // A host may replay final input and widget metadata without structuredContent.
- for(const replay of [{_meta:sidecar._meta},{structuredContent:{},_meta:sidecar._meta},{structuredContent:{preview:true,obj:sidecar._meta.obj,mtl:sidecar._meta.mtl}}]){
+ console.log('PASS repeated touch, pen and right mouse orbit')
+ for(const mixed of [false,true]){
+   const doc=mixed?rhino.File3dm.fromByteArray(pair):new rhino.File3dm()
+   const mesh=new rhino.Mesh(),attr=new rhino.ObjectAttributes()
+   mesh.vertices().add(0,0,0);mesh.vertices().add(1,0,0);mesh.vertices().add(1,1,0)
+   mesh.faces().addTriFace(0,1,2)
+   attr.visible=!mixed
+   doc.objects().add(mesh,attr)
+   const rejected=direct(Buffer.from(doc.toByteArray()))
    await page.setContent('<iframe width="460" height="440"></iframe>')
-   await mountWidget(replay)
-   await frame.locator('#orbit').waitFor({timeout:3000})
-   await frame.locator('#materials').click()
-   assert.equal(await frame.locator('#tint').inputValue(),'#00ff00')
+   await mountWidget(rejected)
+   await frame.getByText(/메시 객체가 포함/).waitFor()
+   assert(await frame.locator('#cad').isHidden())
+   assert(await frame.locator('#original').isHidden())
+   mesh.delete();attr.delete();doc.delete()
  }
- console.log('PASS replay without preview flag and without tool-input')
+ await page.setContent('<iframe width="460" height="440"></iframe>')
+ await mountWidget({structuredContent:{preview:true},_meta:{obj:'v 0 0 0\\nf 1 2 3'}})
+ await frame.getByText(/이전 미리보기에는/).waitFor()
+ assert(await frame.locator('#cad').isHidden())
+ console.log('PASS reject mesh-only, hidden mixed mesh and legacy OBJ preview')
  const exportUrl=url.replace('/view#','/view?download=3dm#')+'!'+encodeURIComponent('{"0":"wood"}')
  const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8'))
  let version=release.version
@@ -339,12 +340,17 @@ try{
  for(const [ext,buffer] of fixtures){
    await page.goto('https://corearc.kr/ideastage/view?release='+version+'&fixture='+ext)
    await page.setInputFiles('#file',{name:'original.'+ext,mimeType:'application/octet-stream',buffer})
+   if(ext!=='3dm'){
+     await page.getByText(/NURBS 곡면 또는 Brep/).waitFor()
+     assert(await page.locator('#cad').isHidden())
+     continue
+   }
    await page.waitForSelector('#draw',{timeout:3500}).catch(async()=>{throw Error(ext+await page.innerText('#instruction'))})
    const out=page.waitForEvent('download')
    await page.click('#original')
    assert(buffer.equals(await readFile(await (await out).path())))
  }
- console.log('PASS review-only file tool, byte-preserving original downloads for NURBS, Brep, OBJ and STL')
+ console.log('PASS review-only file tool, byte-preserving original downloads for NURBS and Brep; reject OBJ and STL')
  console.log('PASS NURBS 6 types, material, 3DM, expanded controls, touch capture, color, width and eraser')
  console.log('PASS setup, touch, automatic update and draft protection')
  assert.deepEqual(errors,[])

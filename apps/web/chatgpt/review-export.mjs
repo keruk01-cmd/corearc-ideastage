@@ -1,50 +1,24 @@
-import {Color} from 'three'
 import {rhino} from './review.mjs'
+import {inspectNative} from './native.mjs'
 
-// Always write from the unscaled local coordinates. The display group's
-// normalization and the camera are presentation-only.
-function addMesh(r,doc,item,attr){
-  const mesh=new r.Mesh()
-  try{
-    const {position,color}=item.geometry.attributes
-    const vertices=mesh.vertices(),faces=mesh.faces(),colors=mesh.vertexColors()
-    const rgb=new Color()
-    for(let i=0;i<position.count;i++){
-      vertices.add(position.getX(i),position.getY(i),position.getZ(i))
-      if(color&&item.material.vertexColors){
-        const c=rgb.fromBufferAttribute(color,i).getHex()
-        colors.add(c>>16,(c>>8)&255,c&255)
-      }
-    }
-    for(let i=0;i<position.count;i+=3)faces.addTriFace(i,i+1,i+2)
-    mesh.normals().computeNormals()
-    if(!mesh.isValid)throw Error('유효하지 않은 메시')
-    doc.objects().add(mesh,attr)
-  }finally{mesh.delete()}
-}
+// Never serialize any Three.js display geometry. Edit a fresh copy of the source.
 export async function reviewArchive(model,overrides){
-  const r=await rhino(),native=/\.3dm$/i.test(model.name)
-  const doc=native?r.File3dm.fromByteArray(new Uint8Array(await model.original.arrayBuffer())):new r.File3dm()
+  const r=await rhino()
+  const doc=r.File3dm.fromByteArray(new Uint8Array(await model.original.arrayBuffer()))
+  if(!doc)throw Error('읽을 수 없는 3DM 파일입니다.')
   const opts=new r.File3dmWriteOptions(),expected=new Map(),seen=new Set(),materials=new Map()
   let check
   try{
-    if(!native)doc.settings().modelUnitSystem=r.UnitSystem.Millimeters
+    const signature=inspectNative(r,doc)
+    if(doc.archiveVersion===80&&!Object.keys(overrides).length)return model.original
     opts.version=8
     for(const [i,item] of model.group.children.entries()){
-      if(native&&(!overrides[i]||seen.has(item.userData.source)))continue
-      const id=native?item.userData.source:doc.objects().count
+      const id=item.userData.source
+      if(!overrides[i]||seen.has(id))continue
+      if(!Number.isInteger(id)||id<0||id>=doc.objects().count)throw Error('원본 부재 확인 실패')
       seen.add(id)
-      const source=native?doc.objects().get(id):null
-      const attr=source?source.attributes():new r.ObjectAttributes()
+      const source=doc.objects().get(id),attr=source.attributes()
       try{
-        if(!native)attr.name=item.name||'부재 '+(i+1)
-        if(!native&&item.isLine){
-          const p=item.geometry.attributes.position
-          for(let k=0;k+1<p.count;k+=item.isLineSegments?2:1){
-            doc.objects().addLine([p.getX(k),p.getY(k),p.getZ(k)],[p.getX(k+1),p.getY(k+1),p.getZ(k+1)],attr)
-          }
-          continue
-        }
         const m=item.material,c=m.color.getHex()
         const rgba={r:c>>16,g:(c>>8)&255,b:c&255,a:255}
         const label=m.name||attr.name||'재질 '+(i+1)
@@ -67,13 +41,12 @@ export async function reviewArchive(model,overrides){
         attr.materialIndex=materials.get(key)
         attr.colorSource=r.ObjectColorSource.ColorFromObject
         attr.objectColor=rgba
-        if(!native)addMesh(r,doc,item,attr)
         expected.set(id,attr.materialIndex)
       }finally{attr.delete();source?.delete()}
     }
     const bytes=doc.toByteArrayOptions(opts)
     check=r.File3dm.fromByteArray(bytes)
-    if(check?.archiveVersion!==80||!check.objects().count||check.objects().count!==doc.objects().count||
+    if(check?.archiveVersion!==80||inspectNative(r,check)!==signature||!check.objects().count||check.objects().count!==doc.objects().count||
        check.settings().modelUnitSystem!==doc.settings().modelUnitSystem)throw Error('3DM 검증 실패')
     for(let i=0;i<check.objects().count;i++){
       const obj=check.objects().get(i),g=obj.geometry(),a=obj.attributes()
