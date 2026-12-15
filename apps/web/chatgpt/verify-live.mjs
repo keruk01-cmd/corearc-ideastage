@@ -39,11 +39,13 @@ const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-2b497d1ca57f.html'
+const oldUri='ui://ideastage/model-919b4e213750.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
 assert.equal(tool.name,'review_file')
+assert(tools.every(t=>t.description.includes('USDZ')&&t.description.includes('Deliver only')))
+assert(html.includes('연구 참여'))
 assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['file'])
 assert((await call('tools/call',{name:tool.name,arguments:{}})).isError)
 assert((await call('tools/call',{name:'review_preview',arguments:{obj:'v 0 0 0'}})).isError)
@@ -89,6 +91,7 @@ try{
   assert.equal(await frame.locator('#tint').inputValue(),'#faf9f5')
   await frame.locator('#orbit').tap()
   const shot=()=>page.screenshot({clip:{x:128,y:230,width:248,height:170}})
+  await page.screenshot({path:'dist/studio-live.png'})
   const before=await shot()
   const touch=await page.context().newCDPSession(page)
   const gesture=(type,x,y)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y}]:[]})

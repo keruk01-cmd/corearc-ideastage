@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {initPilot,pilotSample,submitSample,removeSample} from './pilot.mjs'
+import {downloadOriginal,TransferError} from './transfer.mjs'
 import {studio,relief,selection} from './finishes.mjs'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {base,decode} from './model.mjs'
@@ -85,17 +87,14 @@ function mount(model){
   controls.minDistance=.025
   const group=model.original?model.group:build(model.parts)
   const originals=group.children.map(item=>item.material)
-  const bounds=new T.Box3().setFromObject(group).getBoundingSphere(new T.Sphere())
+  const box=new T.Box3().setFromObject(group)
+  const bounds=box.getBoundingSphere(new T.Sphere())
   group.scale.setScalar(1/bounds.radius)
   group.position.copy(bounds.center).multiplyScalar(-1/bounds.radius)
   const highlight=selection()
-  studio(renderer,scene)
+  studio(renderer,scene,group,box)
   $('kind').textContent=model.group?.userData.kind||'이전 설계 링크'
-  const sky=new T.HemisphereLight(0xffffff,0xd0d4df,.65)
-  sky.position.set(0,0,1)
-  const sun=new T.DirectionalLight(0xfffdfa,1.45)
-  sun.position.set(-4,-2,8)
-  scene.add(group,sky,sun)
+  scene.add(group)
   const render=()=>renderer.render(scene,camera)
   controls.addEventListener('change',render)
   let strokes=[], view, drawing=false, pointer, w,h
@@ -225,6 +224,7 @@ function mount(model){
     if(gloss!==undefined)m.roughness=1-gloss/100
     const strength=grain!==undefined?grain/100:({wood:.42,leather:.36,textile:.7,rubber:.18,concrete:.5,brick:.5}[preset]||0)
     if(model.original&&strength)relief(item,preset,strength)
+    item.castShadow=m.opacity>.45
     if(!key||item.userData.original===key)delete overrides[id]
     else overrides[id]=key
   }
@@ -371,7 +371,8 @@ function mount(model){
     if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
   }else if(!embedded&&new URLSearchParams(location.search).get('download')==='3dm')$('cad').click()
   const imageBlob=data=>new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})
-  const note='이 스케치는 현재 모델에 대한 수정 참고 이미지입니다. 사용자의 채팅 내용을 함께 참고하세요.'
+  if(embedded){$('feedback').hidden=false;initPilot()}
+  let caseId
   let attachedBy
   const prior=window.openai?.widgetState?.privateContent
   if(embedded&&prior?.sketchId&&prior.model===activeUrl){
@@ -381,7 +382,8 @@ function mount(model){
     $('thumb').alt='첨부된 스케치'
     if(prior.preview?.startsWith('data:image/png;base64,'))$('thumb').src=prior.preview
   }
-  async function stage(data){
+  async function stage(data,memo){
+    const note='이 스케치는 현재 모델에 대한 수정 참고 이미지입니다. 사용자의 채팅 내용을 함께 참고하세요.'+(memo?'\n수정 메모 · '+memo:'')
     const api=window.openai
     if(api?.uploadFile&&api?.setWidgetState&&(!attachedBy||attachedBy==='widget')){
       const miniature=document.createElement('canvas')
@@ -408,12 +410,20 @@ function mount(model){
     let data
     try{
       data=snapshot()
-      await stage(data)
+      const memo=$('memo').value.trim()
+      const sample=pilotSample(ink,memo)
+      await stage(data,memo)
       $('thumb').src=data
       $('attachment').hidden=false
       $('send').textContent='다시 첨부'
       mode(false)
       hint('스케치를 첨부했습니다. 채팅에 수정 내용을 입력하세요.')
+      try{
+        const old=caseId
+        caseId=await submitSample(sample)
+        if(old)await removeSample(old)
+        if(caseId)hint('스케치 첨부 · 연구 사례 공유됨')
+      }catch{hint('스케치는 첨부됐지만 연구 사례 공유를 확인하지 못했습니다.')}
     }catch{
       try{
         if(attachedBy)throw Error('previous sketch active')
@@ -430,6 +440,10 @@ function mount(model){
       if(attachedBy==='widget')await window.openai.setWidgetState({modelContent:'',privateContent:{},imageIds:[]})
       else await stageContext([])
       attachedBy=null
+      if(caseId){
+        try{await removeSample(caseId);caseId=null}
+        catch{hint('연구 사례 삭제 실패 · 연구 참여 메뉴에서 삭제해 주세요.')}
+      }
       $('attachment').hidden=true
       $('thumb').removeAttribute('src')
       $('send').textContent='첨부'
@@ -471,7 +485,8 @@ async function openFile(source){
   $('retry').hidden=true
   loading=true
   $('choose').disabled=$('library').disabled=true
-  picker('원본을 읽고 있습니다…')
+  let stage='transfer'
+  picker('원본 3DM을 불러오는 중…')
   try{
     let file=source
     if(source.fileBytes){
@@ -482,26 +497,25 @@ async function openFile(source){
         if(Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')!==source.sha256.toLowerCase())
           throw Error('원본 3DM 데이터가 일치하지 않습니다.')
       }
-    }else if(source.fileId){
-      for(const delay of [100,300,700,1200]){
-        if(window.openai?.getFileDownloadUrl||pending)break
-        await new Promise(resolve=>setTimeout(resolve,delay))
-      }
+    }else if(source.fileId||source.url){
+      file=await downloadOriginal(source,()=>Boolean(pending))
       if(pending)return
-      const {downloadUrl}=await window.openai.getFileDownloadUrl({fileId:source.fileId})
-      const url=new URL(downloadUrl)
-      if(url.protocol!=='https:'||!(/\.oaiusercontent\.com$/.test(url.hostname)||['files.openai.com','chatgpt.com'].includes(url.hostname)))throw Error()
-      const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)})
-      if(!response.ok||Number(response.headers.get('content-length'))>64*1024*1024)throw Error()
-      file=await response.blob()
     }
+    stage='archive'
+    picker('3DM 곡면과 재질을 확인하는 중…')
     const model=await readOriginal(file,source.fileName||source.name||'')
+    stage='graphics'
     activeUrl='sha256:'+model.key
     mount(model)
   }catch(e){
     activeUrl=null
     const invalid=/^(64MB|읽을 수 없는|NURBS|메시 객체|이 파일에|원본 3DM 데이터)/.test(e.message)
-    picker(invalid?e.message:'원본 3DM을 읽지 못했습니다. 파일 전달 상태와 연결을 확인하세요.')
+    const errors={
+      transfer:'전달된 3DM 데이터가 불완전합니다. 원본 연결을 다시 시도하세요.',
+      archive:'3DM의 곡면이나 재질을 해석하지 못했습니다.',
+      graphics:'3D 화면을 초기화할 수 없습니다. WebGL 지원 상태를 확인하세요.'
+    }
+    picker(invalid||e instanceof TransferError?e.message:errors[stage])
     $('retry').hidden=!embedded||invalid
   }finally{
     loading=false
@@ -526,11 +540,12 @@ function receive(data,meta){
   const fileId=data.fileId||args.file?.file_id
   const fileName=data.fileName||args.file?.file_name
   const fileBytes=meta.fileBytes
+  const url=args.file?.file_id===fileId?args.file?.download_url:undefined
   if(loading){
-    if(fileBytes&&!lastSource?.fileBytes)pending={fileId,fileName,fileBytes}
+    if(!lastSource?.fileBytes&&(fileBytes||url&&!lastSource?.url))pending={fileId,fileName,fileBytes,url}
     return
   }
-  if(fileId||fileBytes)return openFile({fileId,fileName,fileBytes})
+  if(fileBytes||fileId)return openFile({fileId,fileName,fileBytes,url})
   if(typeof args.base64==='string'&&args.base64.length<=1800000&&typeof args.sha256==='string'&&/^[a-f0-9]{64}$/i.test(args.sha256))
     return openFile({fileBytes:args.base64,sha256:args.sha256,fileName:'model.3dm'})
   if(data.preview||meta.obj||data.obj||args.obj||data.url||data.picker)

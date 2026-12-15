@@ -4,6 +4,10 @@ import initRhino from 'rhino3dm'
 import {sampled,planarTrim} from './display-geometry.mjs'
 import {createHash} from 'node:crypto'
 import {archive} from './archive.mjs'
+import {allowedFile} from './transfer.mjs'
+assert(!allowedFile('https://example.org/file'))
+assert(!allowedFile('https://chatgpt.com/other'))
+assert(allowedFile('https://chatgpt.com/backend-api/estuary/content?id=test'))
 import {readFile,writeFile} from 'node:fs/promises'
 import handler,{rpc} from './dist/api/ideastage-mcp.mjs'
 import {decode,link} from './model.mjs'
@@ -122,6 +126,11 @@ try{
  await page.route('https://chatgpt.com/host',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
  await page.goto('https://chatgpt.com/host')
  await page.setContent('<iframe width="460" height="440"></iframe>')
+ const pilotCalls=[]
+ await page.route('https://*.supabase.co/functions/v1/ideastage-pilot',route=>{
+   pilotCalls.push(route.request().postDataJSON())
+   return route.fulfill({status:204,headers})
+ })
  const mountWidget=async(result,helper=false)=>page.evaluate(({html,result,helper})=>{
    const frame=document.querySelector('iframe')
    window.onmessage=e=>{
@@ -138,6 +147,19 @@ try{
    }
    frame.srcdoc=helper?html.replace('<script>','<script>window.openai={uploadFile:async file=>({fileId:file.size>1000?"sketch-id":null}),setWidgetState:s=>parent.staged=s,getFileDownloadUrl:async({fileId})=>({downloadUrl:fileId==="file_test"?"https://files.openai.com/model":""})};</script><script>'):html
  },{html,result,helper})
+ // Simulate a host with no getFileDownloadUrl bridge and a signed file input.
+ await mountWidget(result,false)
+ const signedInput=()=>page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({
+   jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:{file:{
+     file_id:'file_test',file_name:'test.3dm',download_url:'https://files.openai.com/model'
+   }}}
+ },'*'))
+ await page.frameLocator('iframe').locator('#status').waitFor()
+ await signedInput()
+ await page.frameLocator('iframe').locator('#orbit').waitFor()
+ assert.match(await page.frameLocator('iframe').locator('#kind').textContent(),/NURBS/)
+ console.log('PASS signed input without file bridge')
+ await page.setContent('<iframe width="460" height="440"></iframe>')
  await mountWidget(result,true)
  const frame=page.frameLocator('iframe')
  await frame.locator('#expand').waitFor({timeout:3500}).catch(async()=>{throw Error((await frame.locator('#instruction').innerText())+errors.join())})
@@ -157,6 +179,35 @@ try{
  await frame.locator('#remove').click()
  await frame.locator('#attachment').waitFor({state:'hidden'})
  assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
+ assert.equal(pilotCalls.length,0)
+ await frame.locator('#draw').click()
+ await frame.locator('#pilot').click()
+ await frame.locator('#consent').click()
+ await frame.getByText(/자동 공유를 켰습니다/).waitFor()
+ await frame.locator('#closePolicy').click()
+ await frame.locator('#memo').fill('test edit')
+ assert.deepEqual(pilotCalls.map(x=>x.action),['enable'])
+ await frame.locator('#send').click()
+ await frame.locator('#thumb').waitFor()
+ await frame.getByText(/연구 사례 공유됨/).waitFor()
+ assert.deepEqual(pilotCalls.map(x=>x.action),['enable','submit'])
+ assert.equal(pilotCalls[1].memo,'test edit')
+ assert(pilotCalls[1].ink.startsWith('iVBOR'))
+ assert(await frame.locator('#ink').evaluate(async (c,ink)=>{
+   const img=new Image();img.src='data:image/png;base64,'+ink;await img.decode()
+   const out=document.createElement('canvas'),ctx=out.getContext('2d')
+   ctx.drawImage(img,0,0)
+   return ctx.getImageData(0,0,1,1).data[3]===0
+ },pilotCalls[1].ink))
+ assert((await page.evaluate(()=>window.staged.modelContent)).includes('test edit'))
+ await frame.locator('#remove').click()
+ await frame.locator('#draw').click()
+ await frame.locator('#pilot').click()
+ await frame.locator('#consent').click()
+ await frame.getByText(/기존 사례를 삭제했습니다/).waitFor()
+ await frame.locator('#closePolicy').click()
+ assert.deepEqual(pilotCalls.map(x=>x.action),['enable','submit','remove','withdraw'])
+ console.log('PASS opt-in only, no model pixels, staged note, removal and withdrawal')
  await frame.locator('#materials').click()
  await frame.locator('#scene').tap({position:{x:230,y:220}})
  const original=page.waitForEvent('download')
@@ -191,7 +242,8 @@ try{
  const originalFetch=globalThis.fetch
  const proxy={setHeader(){},status(){return this},json(obj){this.result=obj.result}}
  try{
-   globalThis.fetch=async()=>new Response(bytes)
+   let attempts=0
+   globalThis.fetch=async()=>++attempts===1?new Response(null,{status:302,headers:{location:'https://cdn.oaiusercontent.com/fixture'}}):new Response(bytes)
    await handler({method:'POST',headers:{'content-type':'application/json'},body:{jsonrpc:'2.0',id:8,method:'tools/call',params:{name:'review_file',arguments:{file:{file_id:'f',file_name:'x.3dm',download_url:'https://files.openai.com/test'}}}}},proxy)
  }finally{globalThis.fetch=originalFetch}
  assert(bytes.equals(Buffer.from(proxy.result._meta.fileBytes,'base64')))

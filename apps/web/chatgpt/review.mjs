@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {sampled,planarTrim} from './display-geometry.mjs'
+import {TransferError} from './transfer.mjs'
 import {inspectNative,required} from './native.mjs'
 import initRhino from '../public/cad/rhino3dm.module.js'
 
 let runtime
 export function rhino(){
-  return runtime??=initRhino({locateFile:file=>'https://corearc.kr/ideastage/cad/'+file}).catch(e=>{runtime=null;throw e})
+  return runtime??=initRhino({locateFile:file=>'https://corearc.kr/ideastage/cad/'+file}).catch(()=>{runtime=null;throw new TransferError('Rhino 3DM 모듈 로딩 실패 · 네트워크와 WebAssembly 지원을 확인하세요.')})
 }
 const limit=64*1024*1024
 const material=(color=0xfaf9f5,opacity=1)=>new T.MeshStandardMaterial({
@@ -51,7 +52,8 @@ function wire(curve,color=0x454746){
   return new T.Line(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color}))
 }
 async function readRhino(r,bytes,group){
-  const doc=r.File3dm.fromByteArray(bytes)
+  let doc
+  try{doc=r.File3dm.fromByteArray(bytes)}catch{throw new TransferError('3DM 파일이 손상되었거나 지원하지 않는 형식입니다.')}
   if(!doc)throw Error('읽을 수 없는 3DM 파일입니다.')
   let wires=0
   const images=new Map()

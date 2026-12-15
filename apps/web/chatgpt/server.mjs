@@ -1,10 +1,11 @@
 import html from './index.html'
+import {allowedFile as approved} from './transfer.mjs'
 const version=html.match(/name="build" content="([a-f0-9]+)"/)[1]
 const uri='ui://ideastage/model-'+version+'.html'
 const mimeType='text/html;profile=mcp-app'
 const resource={uri,name:'IDEASTAGE',mimeType}
 import {createHash} from 'node:crypto'
-const rule='For IDEASTAGE, create and revise the actual Rhino .3dm as native NURBS surfaces or Brep polysurfaces only. Keep trims, materials and render caches. Never use standalone meshes, mesh-to-Brep faceting, proxy geometry or an illustration. Immediately open the exact finished .3dm in chat. '
+const rule='For IDEASTAGE, create and revise the actual Rhino .3dm as native NURBS surfaces or Brep polysurfaces only. Keep trims, materials and render caches. Never use standalone meshes, mesh-to-Brep faceting, proxy geometry or an illustration. Immediately open the exact finished .3dm in chat. Deliver only that Rhino .3dm file and this interactive viewer. Do not create separate CAD, DWG, DXF, STEP, GLB, USDZ or image deliverables. '
 const originalOnly='An original NURBS/Brep 3DM is required. Use review_file with its ChatGPT file reference, or review_3dm_bytes with the exact file bytes and SHA-256. If unavailable, explain why the viewer cannot open. Never substitute a mesh or ask for manual loading.'
 const renderMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,
   'openai/toolInvocation/invoking':'3D 뷰어 준비 중',
@@ -49,7 +50,7 @@ export function rpc({method,id,params}){
     case 'resources/templates/list':return reply({resourceTemplates:[]})
     case 'resources/read':
       if(!/^ui:\/\/ideastage\/model-(v1|[a-f0-9]{12})\.html$/.test(params?.uri))return error(-32002,'Unknown resource')
-      return reply({contents:[{uri:params.uri,mimeType,text:html,_meta:{'openai/widgetDescription':'Interactive 3D view of the supplied geometry with orbit, sketch attachment and Rhino export.',ui:{csp:{connectDomains:['https://corearc.kr','https://*.oaiusercontent.com','https://chatgpt.com','https://files.openai.com'],resourceDomains:[]}}}}]})
+      return reply({contents:[{uri:params.uri,mimeType,text:html,_meta:{'openai/widgetDescription':'Interactive 3D view of the supplied geometry with orbit, sketch attachment and Rhino export.',ui:{csp:{connectDomains:['https://corearc.kr','https://flxwmafcbzrpwhtpnzzc.supabase.co','https://*.oaiusercontent.com','https://chatgpt.com','https://files.openai.com'],resourceDomains:[]}}}}]})
     case 'tools/list':return reply({tools:[tool,bytesTool]})
     case 'tools/call':
       const args=params?.arguments??{}
@@ -70,21 +71,21 @@ export function rpc({method,id,params}){
     default:return error(-32601,'Method not found')
   }
 }
-function approved(value){
-  try{
-    const u=new URL(value)
-    return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&
-      (u.hostname==='files.openai.com'||u.hostname.endsWith('.oaiusercontent.com')||
-       (u.hostname==='chatgpt.com'&&u.pathname.startsWith('/backend-api/files/')))
-  }catch{return false}
-}
 // Small original files travel in the widget-only result so the iframe needs no CORS download.
 async function attach(result,file){
   const max=2000000
   const controller=new AbortController()
   const timer=setTimeout(()=>controller.abort(),8500)
   try{
-    const response=await fetch(file.download_url,{redirect:'error',credentials:'omit',signal:controller.signal})
+    let url=file.download_url,response
+    for(let hop=0;hop<3;hop++){
+      if(!approved(url))return
+      response=await fetch(url,{redirect:'manual',credentials:'omit',signal:controller.signal})
+      if(![301,302,303,307,308].includes(response.status))break
+      const location=response.headers.get('location')
+      if(!location)return
+      url=new URL(location,url).href
+    }
     if(!response.ok||!response.body||Number(response.headers.get('content-length'))>max)return
     const chunks=[]
     let size=0
@@ -94,7 +95,7 @@ async function attach(result,file){
       chunks.push(chunk)
     }
     const bytes=Buffer.concat(chunks)
-    if(!archiveHeader(bytes)){delete result.structuredContent;Object.assign(result,failure());return}
+    if(!archiveHeader(bytes))return
     result._meta={fileBytes:bytes.toString('base64')}
   }catch{
     // The host can supply a fresh download using the file ID.
