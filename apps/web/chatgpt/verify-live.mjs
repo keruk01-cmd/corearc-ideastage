@@ -39,7 +39,7 @@ const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-919b4e213750.html'
+const oldUri='ui://ideastage/model-ea75670d1bac.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -80,6 +80,9 @@ try{
     frame.srcdoc=html
   },{inline,html})
   const frame=page.frameLocator('iframe')
+  await frame.locator('#policy[open]').waitFor({timeout:8000})
+  await frame.locator('#closePolicy').tap()
+  console.log('PASS optional research dialog on first visible model')
   await frame.locator('#expand').tap()
   await frame.locator('body.full').waitFor()
   assert(await frame.locator('#choose').isHidden())

@@ -25,9 +25,36 @@ function sync(){
 }
 export function initPilot(){
   sync()
+  // Remember presentation separately from permission, including after withdrawal.
+  const seen=store+'-intro'
+  const dialog=$('policy')
+  function openPolicy(auto=false){
+    sync()
+    try{
+      if(auto&&localStorage.getItem(seen))return
+      localStorage.setItem(seen,'1')
+      if(auto&&read())return
+    }catch{if(auto)return}
+    if(!dialog.open)dialog.showModal()
+    dialog.scrollTop=0
+  }
+  if('IntersectionObserver' in window){
+    const observer=new IntersectionObserver(entries=>{
+      if(!entries.some(entry=>entry.isIntersecting)||document.hidden)return
+      observer.disconnect()
+      document.removeEventListener('visibilitychange',observe)
+      openPolicy(true)
+    })
+    function observe(){
+      observer.disconnect()
+      if(!document.hidden)observer.observe($('scene'))
+    }
+    document.addEventListener('visibilitychange',observe)
+    observe()
+  }
   window.addEventListener('storage',sync)
   window.addEventListener('pageshow',sync)
-  $('pilot').onclick=()=>{sync();$('policy').showModal()}
+  $('pilot').onclick=()=>openPolicy()
   $('closePolicy').onclick=()=>$('policy').close()
   $('consent').onclick=async()=>{
     const prior=read()
