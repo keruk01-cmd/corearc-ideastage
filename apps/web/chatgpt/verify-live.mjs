@@ -56,7 +56,7 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-c676ab9ac1f9.html'
+const oldUri='ui://ideastage/model-d45d8de481c7.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -93,6 +93,7 @@ try{
       }
       if(data.method==='ui/notifications/initialized')send({method:'ui/notifications/tool-result',params:inline})
       if(data.method==='ui/message')window.sent=true
+      if(data.method==='ui/open-link')window.externalOpened=true
       if(data.method==='ui/update-model-context'){
         window.attached=data.params.content[1]?.data.length||0
         send({id:data.id,result:{}})
@@ -122,6 +123,12 @@ try{
   await frame.locator('#surfaceControls summary').tap()
   assert.equal(await frame.locator('#tint').inputValue(),'#faf9f5')
   await frame.locator('#orbit').tap()
+  for(const mode of ['iso','two-point','perspective']){
+    const option=frame.locator('#cameras [data-view="'+mode+'"]')
+    await option.tap()
+    assert.equal(await option.getAttribute('aria-pressed'),'true')
+  }
+  await frame.locator('#cameras').waitFor({state:'hidden',timeout:3500})
   const shot=()=>page.screenshot({clip:{x:128,y:230,width:248,height:170}})
   await page.screenshot({path:'dist/studio-live.png'})
   const before=await shot()
@@ -132,6 +139,14 @@ try{
   await gesture('touchEnd')
   assert(!before.equals(await shot()))
   await frame.locator('#draw').tap()
+  await frame.locator('#erase').tap()
+  assert.equal(await frame.locator('#activeTool').innerText(),'지우개')
+  await frame.locator('#pens').waitFor({state:'hidden',timeout:3500})
+  assert(await frame.locator('#activeTool').isVisible())
+  await frame.locator('#draw').tap()
+  await frame.locator('#penToggle').tap()
+  assert.equal(await frame.locator('#activeTool').innerText(),'펜')
+  console.log('PASS live camera choices, idle menus and persistent sketch tool')
   await gesture('touchStart',220,320)
   await gesture('touchMove',320,240)
   await gesture('touchEnd')
@@ -153,6 +168,24 @@ try{
   assert.match(await frame.locator('#progress').innerText(),/다운로드 요청/)
   await frame.locator('#dismiss').tap()
   console.log('PASS live native NURBS 3DM byte-for-byte download')
+  assert.equal(await frame.locator('#browserShare').count(),0)
+  await frame.locator('#cad').evaluate(()=>{
+    Object.defineProperty(navigator,'platform',{value:'iPad'})
+    Object.defineProperty(navigator,'canShare',{value:()=>true})
+    Object.defineProperty(navigator,'share',{value:async data=>{
+      const file=data.files[0]
+      const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+      window.sentFile={keys:Object.keys(data),count:data.files.length,name:file.name,
+        file:file instanceof File,hash:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')}
+    }})
+  })
+  await frame.locator('#cad').tap()
+  await page.waitForFunction(()=>!!document.querySelector('iframe').contentWindow.sentFile)
+  assert.deepEqual(await frame.locator('#cad').evaluate(()=>window.sentFile),{
+    keys:['files'],count:1,name:'model.3dm',file:true,hash:createHash('sha256').update(buffer).digest('hex')
+  })
+  assert(await page.evaluate(()=>!window.externalOpened&&!window.sent))
+  console.log('PASS live widget with simulated iPad sharing sends the exact 3DM File only')
   console.log('PASS production resource in simulated host: inline model, expand, touch orbit, sketch')
   for(const [method,params] of [['tool-input',{arguments:args}],['tool-result',{_meta:inline._meta}]]){
     await page.evaluate(({method,params,html})=>{

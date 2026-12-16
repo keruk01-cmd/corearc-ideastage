@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {initPilot,pilotSample,submitSample,removeSample} from './pilot.mjs'
-import {shareArchive,takeHandoff} from './file-share.mjs'
+import {download,shareArchive} from './file-share.mjs'
 import {remember,restore} from './retained.mjs'
 import {downloadOriginal,inlineOriginal} from './transfer.mjs'
 import {fail,known,ReviewError} from './diagnostics.mjs'
 import {studio,relief,selection} from './finishes.mjs'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {projections} from './camera.mjs'
 import {base,decode} from './model.mjs'
 import {reviewArchive} from './review-export.mjs'
 import {readOriginal} from './review.mjs'
@@ -100,7 +101,9 @@ function mount(model){
   studio(renderer,scene,group,box)
   $('kind').textContent=model.group?.userData.kind||'이전 설계 링크'
   scene.add(group)
-  const render=()=>renderer.render(scene,camera)
+  const displayCamera=projections(camera,controls.target)
+  let projection='perspective'
+  const render=()=>renderer.render(scene,displayCamera(projection))
   controls.addEventListener('change',render)
   let strokes=[], view, drawing=false, pointer, w,h
   let erasing=false,applying=false,busy=false
@@ -108,8 +111,10 @@ function mount(model){
   editing=()=>Boolean(model.original)||drawing||strokes.length>0||pointer!==undefined||applying||Object.keys(overrides).length>0||$('cad').disabled
   function home(){
     controls.target.set(0,0,0)
-    camera.position.set(4,-6,3.6).setLength(4.1/Math.min(camera.aspect,1))
-    controls.update()
+    if(projection==='iso')camera.position.set(1,-1,1)
+    else camera.position.set(4,-6,3.6)
+    camera.position.setLength(4.1/Math.min(camera.aspect,1))
+    controls.update();render()
   }
   function paint(){
     ctx.clearRect(0,0,w,h)
@@ -155,13 +160,52 @@ function mount(model){
     $('penSettings').hidden=!open
     $('penToggle').setAttribute('aria-expanded',String(open))
   }
+  let hideTimer
+  function hideTools(){
+    clearTimeout(hideTimer)
+    $('cameras').hidden=$('pens').hidden=true
+    for(const id of ['orbit','draw'])$(id).setAttribute('aria-expanded','false')
+    penSettings(false)
+  }
+  function idle(){
+    clearTimeout(hideTimer)
+    if(!$('cameras').hidden||!$('pens').hidden)hideTimer=setTimeout(hideTools,2000)
+  }
+  function tools(id){
+    hideTools()
+    $(id).hidden=false
+    $(id==='pens'?'draw':'orbit').setAttribute('aria-expanded','true')
+    idle()
+  }
+  root.addEventListener('pointerdown',()=>clearTimeout(hideTimer),true)
+  for(const name of ['pointerup','pointercancel','lostpointercapture','wheel','input','keydown','click']){
+    window.addEventListener(name,idle,true)
+  }
+  window.addEventListener('blur',idle)
+  const views=[...$('cameras').querySelectorAll('[data-view]')]
+  function setProjection(next){
+    projection=views.some(b=>b.dataset.view===next)?next:'perspective'
+    for(const button of views)button.setAttribute('aria-pressed',String(projection===button.dataset.view))
+    const limit=projection==='two-point'?.05:0
+    controls.minPolarAngle=limit
+    controls.maxPolarAngle=Math.PI-limit
+    $('orbit').title='카메라 · '+views.find(b=>b.dataset.view===projection).textContent
+  }
+  for(const button of views)button.onclick=()=>{
+    setProjection(button.dataset.view)
+    if(projection==='iso'){
+      const distance=camera.position.distanceTo(controls.target)
+      camera.position.set(1,-1,1).setLength(distance).add(controls.target)
+    }
+    controls.update();render()
+  }
   function mode(on,material=false){
+    hideTools()
+    lastTap=null
     if(applying&&!material){highlight([]);render()}
     applying=material
     $('materials').setAttribute('aria-pressed',String(material))
     $('finishes').hidden=!material
-    $('pens').hidden=!on
-    penSettings(false)
     document.body.classList.toggle('sketch',on)
     drawing=on
     pointer=undefined
@@ -171,25 +215,35 @@ function mount(model){
     $('orbit').setAttribute('aria-pressed',String(!on&&!material))
     $('draw').classList.toggle('hasInk',!on&&strokes.length>0)
     if(on&&strokes.length){
-      camera.position.copy(view.position);controls.target.copy(view.target);controls.update()
+      setProjection(view.projection)
+      camera.position.copy(view.position);controls.target.copy(view.target);controls.update();render()
     }else if(on){
-      view={position:camera.position.clone(),target:controls.target.clone()}
+      view={position:camera.position.clone(),target:controls.target.clone(),projection}
     }
+    erase(erasing)
     paint()
   }
-  $('orbit').onclick=()=>mode(false)
-  $('draw').onclick=()=>mode(true)
+  $('orbit').onclick=()=>{mode(false);tools('cameras')}
+  $('draw').onclick=()=>{mode(true);tools('pens')}
   $('home').onclick=()=>{mode(false);home()}
   $('width').oninput=()=>{erase(false);$('weight').textContent=$('width').value}
+  let lastTap=null
+  const drawIcon=$('draw').querySelector('svg'),nib=drawIcon.innerHTML
   function erase(on){
     erasing=on
+    const label=on?'지우개':'펜'
+    $('activeTool').textContent=label
+    drawIcon.innerHTML=drawing&&on?$('erase').querySelector('svg').innerHTML:nib
+    $('draw').title=drawing?'스케치 · '+label:'스케치'
+    $('draw').setAttribute('aria-label',$('draw').title)
+    $('penToggle').setAttribute('aria-pressed',String(!on))
     $('erase').setAttribute('aria-pressed',String(on))
   }
   $('penToggle').onclick=()=>{
     erase(false)
     penSettings($('penSettings').hidden)
   }
-  $('erase').onclick=()=>{penSettings(false);erase(!erasing)}
+  $('erase').onclick=()=>{penSettings(false);erase(true)}
   $('color').oninput=()=>erase(false)
   for(const [key,[name]] of Object.entries(finishes))$('finish').add(new Option(name,key))
   const parts=new Map(),owner=new Map()
@@ -258,7 +312,7 @@ function mount(model){
   $('scene').addEventListener('pointerdown',e=>{
     if(!applying||e.button!==0)return
     const ray=new T.Raycaster()
-    ray.setFromCamera({x:2*e.offsetX/w-1,y:1-2*e.offsetY/h},camera)
+    ray.setFromCamera({x:2*e.offsetX/w-1,y:1-2*e.offsetY/h},displayCamera(projection))
     const hit=ray.intersectObjects(group.children,false).find(hit=>hit.object.isMesh)
     if(hit){
       const index=group.children.indexOf(hit.object)
@@ -284,7 +338,7 @@ function mount(model){
   for(const slider of sliders)slider.oninput=()=>adjust(false)
   $('resetFinish').onclick=()=>changePart('')
   try{
-    const saved=model.handoff??(decodeURIComponent(location.hash.split('!')[1]||'')||sessionStorage.getItem('finish:'+activeUrl))
+    const saved=decodeURIComponent(location.hash.split('!')[1]||'')||sessionStorage.getItem('finish:'+activeUrl)
     if(saved){
       for(const [id,key] of Object.entries(JSON.parse(saved)))if(/^\d+$/.test(id))apply(Number(id),key)
       render()
@@ -295,29 +349,48 @@ function mount(model){
   function persist(){
     try{
       if(!strokes.length)sessionStorage.removeItem(draft)
-      else sessionStorage.setItem(draft,JSON.stringify({strokes,position:view.position.toArray(),target:view.target.toArray()}))
+      else sessionStorage.setItem(draft,JSON.stringify({strokes,position:view.position.toArray(),target:view.target.toArray(),projection:view.projection}))
     }catch{hint('이 탭에서는 스케치를 임시 저장할 수 없습니다.')}
   }
   try{
     const data=JSON.parse(sessionStorage.getItem(draft))
-    if(!model.handoff&&data?.strokes?.length){
-      view={position:new T.Vector3().fromArray(data.position),target:new T.Vector3().fromArray(data.target)}
+    if(data?.strokes?.length){
+      view={position:new T.Vector3().fromArray(data.position),target:new T.Vector3().fromArray(data.target),projection:data.projection}
       strokes=data.strokes
       mode(true)
     }
   }catch{}
-  $('undo').onclick=()=>{strokes.pop();mode(true);persist()}
+  $('undo').onclick=()=>{if(pointer===undefined){lastTap=null;strokes.pop();paint();persist()}}
+  // This is a pen-tip gesture on the canvas, not a UIKit barrel-tap event.
+  let tap
   const point=e=>[(e.offsetX-w/2)/h,(e.offsetY-h/2)/h]
+  const near=(a,e)=>Math.hypot(a.x-e.clientX,a.y-e.clientY)<=6
   ink.onpointerdown=e=>{
     if(pointer!==undefined||e.button!==0)return
     penSettings(false)
+    tap=e.pointerType==='pen'?{x:e.clientX,y:e.clientY,time:e.timeStamp,erase:erasing}:null
     ink.setPointerCapture(pointer=e.pointerId)
     const [x,y]=point(e)
     const size=Number($('width').value)
     strokes.push({color:$('color').value,width:erasing?Math.max(14,size*3):size,erase:erasing,points:[[x,y],[x+.001,y]]})
     paint()
   }
-  ink.onpointermove=e=>{if(pointer===e.pointerId){strokes.at(-1).points.push(point(e));paint()}}
+  ink.onpointermove=e=>{
+    if(pointer!==e.pointerId)return
+    if(tap&&!near(tap,e))tap=null
+    strokes.at(-1).points.push(point(e));paint()
+  }
+  ink.onpointerup=e=>{
+    if(pointer!==e.pointerId)return
+    if(tap&&near(tap,e)&&e.timeStamp-tap.time<200){
+      if(lastTap&&lastTap.erase===erasing&&tap.time-lastTap.end<330&&near(lastTap,e)){
+        strokes.splice(-2)
+        lastTap=null
+        erase(!erasing);tools('pens');paint()
+      }else lastTap={...tap,end:e.timeStamp}
+    }else lastTap=null
+  }
+  ink.onpointercancel=()=>{lastTap=null}
   ink.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=undefined;persist()}}
   function snapshot(){
     if(strokes.length)mode(true)
@@ -329,28 +402,7 @@ function mount(model){
     c.drawImage(ink,0,0)
     return out.toDataURL()
   }
-  $('cad').onclick=async()=>{
-    if(embedded){
-      const url=activeUrl.replace('/view#','/view?download=3dm#')+'!'+encodeURIComponent(JSON.stringify(overrides))
-      if(window.openai?.openExternal)window.openai.openExternal({href:url})
-      else post('ui/open-link',{url},4)
-      return
-    }
-    $('cad').disabled=true
-    try{
-      const {default:init}=await import('/ideastage/cad/rhino3dm.module.js')
-      const r=await init({locateFile:file=>'/ideastage/cad/'+file})
-      const bytes=archive(r,model.parts,overrides)
-      const a=document.createElement('a')
-      a.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
-      a.download='IDEASTAGE-'+Date.now()+'.3dm'
-      a.click()
-      setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-      hint('Rhino 8 파일 준비 완료 · 다운로드가 안 되면 공유 아이콘을 누르세요.')
-    }catch{hint('3DM 검증 또는 저장 실패 · 연결과 모델을 확인해 주세요.')}
-    finally{$('cad').disabled=false}
-  }
-  if(model.original){
+  {
     let dismissTimer
     function receipt(title,detail='',duration=6500){
       clearTimeout(dismissTimer)
@@ -361,20 +413,21 @@ function mount(model){
     }
     $('dismiss').onclick=()=>$('receipt').hidden=true
     let prepared
-    let fromBrowser=!!model.handoff
     function share(blob,name){
       $('receipt').hidden=true
-      const result=shareArchive({blob,name,hash:model.key,settings:JSON.stringify(overrides),ticket:model.ticket,
-        receipt,fromBrowser,openBrowser(href){
-          if(window.openai?.openExternal)return window.openai.openExternal({href})
-          post('ui/open-link',{url:href},4)
-        }})
-      fromBrowser=false
-      return result
+      return shareArchive({blob,name,receipt,hostDownload:canDownload?downloadFile:undefined})
     }
-    $('cad').onclick=async()=>{
+    async function exportModel(downloadOnly=false){
       $('cad').disabled=true
       try{
+        if(!model.original){
+          const {default:init}=await import('/ideastage/cad/rhino3dm.module.js')
+          const r=await init({locateFile:file=>'/ideastage/cad/'+file})
+          const bytes=archive(r,model.parts,overrides)
+          const name='IDEASTAGE-'+Date.now()+'.3dm'
+          if(downloadOnly)return download(new File([bytes],name,{type:'application/octet-stream'}))
+          return await share(new Blob([bytes]),name)
+        }
         // Call share within the original tap when the verified Rhino 8 file is unchanged.
         if(group.userData.archiveVersion===80&&!Object.keys(overrides).length){
           prepared=null
@@ -395,9 +448,10 @@ function mount(model){
       }catch{receipt('3DM 공유 실패','형상 또는 네트워크 연결을 확인한 뒤 다시 시도하세요.',0)}
       finally{$('cad').disabled=false;$('cad').removeAttribute('aria-busy')}
     }
-    if(fromBrowser)$('cad').click()
+    $('cad').onclick=()=>exportModel()
     if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
-  }else if(!embedded&&new URLSearchParams(location.search).get('download')==='3dm')$('cad').click()
+    if(!model.original&&!embedded&&new URLSearchParams(location.search).get('download')==='3dm')void exportModel(true)
+  }
   const imageBlob=data=>new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})
   if(embedded)initPilot()
   let caseId
@@ -515,7 +569,7 @@ function show(url){
   }
 }
 let lastSource,toolInput,lastResult,lastMeta,pending,cancelTransfer
-let canMessage=false,requestedRetry=false
+let canDownload=false,canMessage=false,requestedRetry=false
 const requestText='방금 만든 3DM 원본을 새 파일 참조로 IDEASTAGE에서 다시 열어줘.'
 function progress(label,done=0,total=0){
   const bar=$('loadBar')
@@ -636,8 +690,6 @@ async function openFile(source){
     progress('3D 화면 준비 중')
     await new Promise(resolve=>setTimeout(resolve,24))
     $('loadBar').hidden=true
-    model.ticket=embedded?source.relayTicket:undefined
-    model.handoff=source.settings
     activeUrl='sha256:'+model.key
     mount(model)
     if(ticket&&!saved)void remember(ticket,file,model.key)
@@ -728,21 +780,27 @@ function post(method,params,id){
 }
 let seq=10
 function stageContext(content){
+  return hostRequest('ui/update-model-context',{content})
+}
+function downloadFile(resource){
+  return hostRequest('ui/download-file',{contents:[{type:'resource',resource}]},60000)
+}
+function hostRequest(method,params,wait=6000){
   return new Promise((resolve,reject)=>{
     const id=++seq
-    const timeout=setTimeout(()=>done(false),6000)
+    const timeout=setTimeout(()=>done(false),wait)
     function done(ok){
       clearTimeout(timeout)
       window.removeEventListener('message',receiveReply)
       if(ok)resolve()
-      else reject(Error('context'))
+      else reject(Error(method))
     }
     function receiveReply(e){
       if(e.source===parent&&e.data?.jsonrpc==='2.0'&&e.data.id===id)
         done(!!e.data.result&&!e.data.error&&!e.data.result.isError)
     }
     window.addEventListener('message',receiveReply)
-    post('ui/update-model-context',{content},id)
+    post(method,params,id)
   })
 }
 function context(c){
@@ -766,6 +824,7 @@ if(embedded){
     if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
     const {method,params,id,result,error}=e.data
     if(id===1&&result){
+      canDownload=!!result.hostCapabilities?.downloadFile
       canMessage=!!result.hostCapabilities?.message
       post('ui/notifications/initialized',{})
       context(result.hostContext)
@@ -779,10 +838,6 @@ if(embedded){
       }else if(error)hint('이 환경에서는 확대를 지원하지 않습니다.')
       else context({displayMode:result?.mode||result?.displayMode})
     }
-    if(id===4&&error){
-      if($('exportSheet').open)$('exportInfo').textContent='외부 브라우저를 열 수 없습니다.'
-      else hint('대화의 모델 링크를 열고 공유 아이콘을 누르세요.')
-    }
     if(method==='ui/notifications/host-context-changed')context(params)
     if(method==='ui/notifications/tool-input'){toolInput=params?.arguments;receive()}
     if(method==='ui/notifications/tool-result'){
@@ -790,7 +845,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.10.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.11.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai
@@ -820,9 +875,8 @@ if(embedded){
     window.addEventListener('pageshow',update)
     setInterval(update,90000)
   }
-  const handoff=takeHandoff()
-  if(handoff)openFile(handoff)
-  else if(location.hash.startsWith('#v1.'))show(base+location.hash.slice(4))
+  if(location.hash.startsWith('#share='))history.replaceState(null,'',location.pathname)
+  if(location.hash.startsWith('#v1.'))show(base+location.hash.slice(4))
   else picker()
   window.addEventListener('hashchange',()=>location.reload())
 }

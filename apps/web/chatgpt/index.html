@@ -80,12 +80,19 @@ article a,article button{display:inline-block;background:white;border-radius:14p
 article a.primary{background:#171717;color:white}details{margin:18px 0;line-height:1.6}
 summary{cursor:pointer;font-weight:600}input{width:100%;font:inherit;font-size:16px;border:0;border-radius:12px;padding:14px}
 form{display:flex;gap:6px;align-items:center;margin-top:24px}
-#pens{position:absolute;left:var(--left);bottom:max(12px,env(safe-area-inset-bottom),var(--hostBottom,0px));display:flex;gap:2px;padding:3px;background:#fffffff5;box-shadow:0 2px 12px #0002;border-radius:24px}
-#pens[hidden],#pens [hidden],body.sketch #materials,body.sketch #home,body.sketch #studySettings,body.sketch #kind{display:none}
-#pens button{padding:0;width:40px;height:40px;line-height:0;display:grid;place-items:center}
-#pens svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px}
-#pens #penToggle{position:relative}
-#penSettings{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;align-items:center;gap:10px;padding:5px 12px 5px 6px;border-radius:22px;background:white;box-shadow:0 2px 12px #0002}
+#cameras,#pens{position:absolute;left:calc(var(--left) + 60px);top:var(--top);display:flex;align-items:center;gap:3px;padding:4px;border-radius:26px;background:#fffffff5;box-shadow:0 3px 18px #00000014;z-index:2}
+#cameras[hidden],#pens[hidden],#pens [hidden],body.sketch #materials,body.sketch #home,body.sketch #studySettings,body.sketch #kind,body:not(.sketch) #undo{display:none}
+#cameras button,#pens button{height:44px;min-width:44px;padding:0 12px;touch-action:manipulation}
+#cameras button{font-size:13px;padding:0 clamp(5px,2vw,12px)}
+#pens{top:calc(var(--top) + 47px)}
+#pens button{display:flex;align-items:center;gap:5px}
+#pens svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
+#draw span{display:none}
+body.sketch #draw{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px}
+body.sketch #draw svg{width:18px;height:18px}
+body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spacing:-.05em}
+#penSettings{position:absolute;top:calc(100% + 6px);left:0;display:flex;align-items:center;gap:10px;padding:5px 12px 5px 6px;border-radius:22px;background:white;box-shadow:0 2px 12px #0002}
+@media(max-width:359px){#cameras button,#pens button{padding:0 6px;font-size:12px}#cameras{gap:0}#pens svg{display:none}}
 #penSettings #color{padding:4px;border-radius:50%;width:36px;height:36px;background:#eee}
 #color::-webkit-color-swatch-wrapper{padding:0}#color::-webkit-color-swatch{border-radius:50%;border:1px solid #0002}
 #penSettings #width{width:104px;height:36px;padding:0;accent-color:#161616;touch-action:none}
@@ -173,16 +180,21 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 <button id="cad" aria-label="3DM 공유" title="3DM 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M7 11H4v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8h-3"/></svg></button>
 </aside>
 <nav hidden aria-label="모델 도구">
-<button id="orbit" aria-label="회전" title="회전" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5H7l1.8-3h6.4l1.8 3h2.5a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9a2.5 2.5 0 0 1 2.5-2.5Z"/><circle cx="12" cy="13" r="4"/></svg></button>
-<button id="draw" aria-label="스케치" title="스케치" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l2-9 9-5 3 3-5 9-9 2Zm0 0 5.5-5.5M13 6l3.5-3.5a1.5 1.5 0 0 1 2 0l3 3a1.5 1.5 0 0 1 0 2L18 11Z"/><circle cx="9.5" cy="14.5" r="1.2"/></svg></button>
+<button id="orbit" aria-label="카메라" title="카메라" aria-controls="cameras" aria-expanded="false" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5H7l1.8-3h6.4l1.8 3h2.5a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9a2.5 2.5 0 0 1 2.5-2.5Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id="draw" aria-controls="pens" aria-expanded="false" aria-label="스케치" title="스케치" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l2-9 9-5 3 3-5 9-9 2Zm0 0 5.5-5.5M13 6l3.5-3.5a1.5 1.5 0 0 1 2 0l3 3a1.5 1.5 0 0 1 0 2L18 11Z"/><circle cx="9.5" cy="14.5" r="1.2"/></svg><span id="activeTool" aria-live="polite">펜</span></button>
 <button id="materials" aria-label="재질" title="재질" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c2 0 2.7-1.9 1.6-3.5-1.4-2.2.1-4 2.6-4h2.1c2.4 0 3.7-1.7 3.7-4C22 5.8 17.4 2 12 2Z"/><g fill="currentColor" stroke="none"><circle cx="6.5" cy="13" r="1.4"/><circle cx="8" cy="8.5" r="1.4"/><circle cx="12.5" cy="6.5" r="1.4"/><circle cx="17" cy="8.5" r="1.4"/></g></svg></button>
 <button id="home" aria-label="전체 보기" title="전체 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M7 9.5 12 7l5 2.5v5L12 17l-5-2.5ZM7 9.5l5 2.5 5-2.5M12 12v5"/></svg></button>
+<button id="undo" aria-label="실행 취소" title="실행 취소" disabled><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 6 6v3"/></svg></button>
 <button id="send" aria-label="첨부" title="첨부" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20.5 11.5-8.7 8.7a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8-8"/></svg></button>
 </nav>
-<div id="pens" hidden>
-<button id="penToggle" aria-label="펜 색상과 굵기" title="펜 색상과 굵기" aria-controls="penSettings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
-<button id="erase" aria-label="지우개" title="지우개" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8zM9 8l9 9M12 20h9"/></svg></button>
-<button id="undo" aria-label="실행 취소" title="실행 취소" disabled><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 6 6v3"/></svg></button>
+<div id="cameras" role="group" aria-label="카메라 설정" hidden>
+<button data-view="perspective" aria-pressed="true">투시</button>
+<button data-view="two-point" aria-pressed="false">2점투시</button>
+<button data-view="iso" aria-pressed="false">아이소</button>
+</div>
+<div id="pens" role="group" aria-label="스케치 도구" hidden>
+<button id="penToggle" aria-pressed="true" aria-label="펜 색상과 굵기" title="펜 색상과 굵기" aria-controls="penSettings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>펜</button>
+<button id="erase" aria-label="지우개" title="지우개" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8zM9 8l9 9M12 20h9"/></svg>지우개</button>
 <div id="penSettings" hidden>
 <input type="color" id="color" value="#e7391e" aria-label="펜 색상">
 <input type="range" id="width" min="1" max="18" value="3" aria-label="선 굵기"><span id="weight">3</span>
@@ -201,11 +213,11 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 <dialog id="exportSheet" aria-labelledby="exportTitle">
 <button id="closeExport" aria-label="공유 창 닫기">×</button>
 <h2 id="exportTitle">3DM 공유</h2>
+<p id="exportFile"></p>
 <p id="exportInfo" role="status"></p>
-<button id="nativeShare" class="primary" hidden>다른 앱으로 공유</button>
-<button id="browserShare" class="primary" hidden>브라우저에서 공유</button>
+<button id="nativeShare" class="primary" hidden>3DM 파일 보내기</button>
+<button id="saveFile">3DM 파일 저장</button>
 <button id="zipShare" hidden>ZIP으로 공유</button>
-<button id="saveFile">파일 다운로드</button>
 </dialog>
 <dialog id="policy" lang="en" aria-labelledby="policyTitle">
 <button id="closePolicy" aria-label="Close">×</button>

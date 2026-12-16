@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
+import {unzipSync} from 'three/addons/libs/fflate.module.js'
+import {PerspectiveCamera,Vector3,Raycaster} from 'three'
+import {projections} from './camera.mjs'
 import initRhino from 'rhino3dm'
 import {sampled,planarTrim} from './display-geometry.mjs'
 import {createHash,randomBytes} from 'node:crypto'
@@ -38,6 +41,28 @@ assert(!JSON.stringify(result).includes('signed-test'))
 assert.deepEqual(result.content,[])
 assert(call('tools/list').tools.every(t=>t.description.includes('Do not mention file transfer')))
 const rhino=await initRhino()
+{
+ const eye=new PerspectiveCamera(34,1.5,.001,200),target=new Vector3(1,-2,3)
+ eye.up.set(0,0,1)
+ eye.position.set(5,-6,7)
+ eye.lookAt(target)
+ const display=projections(eye,target)
+ for(const mode of ['perspective','two-point','iso']){
+   const camera=display(mode),center=target.clone().project(camera)
+   assert(Math.hypot(center.x,center.y)<1e-8)
+   const p=target.clone().add(new Vector3(1,0,0))
+   const q=p.clone().add(new Vector3(0,0,1))
+   const ray=new Raycaster()
+   ray.setFromCamera(p.clone().project(camera),camera)
+   assert(ray.ray.distanceToPoint(p)<1e-8)
+   const dx=Math.abs(p.project(camera).x-q.project(camera).x)
+   if(mode==='perspective')assert(dx>.001)
+   else assert(dx<1e-8)
+   if(mode==='iso')assert(camera.isOrthographicCamera)
+   assert.deepEqual(eye.position.toArray(),[5,-6,7])
+ }
+ console.log('PASS camera target, verticals and surface picking for three projections')
+}
 {
  const d=rhino.File3dm.fromByteArray(archive(rhino,[{shape:'sphere',size:[2,2,2],center:[0,0,0]}]))
  const surface=d.objects().get(0).geometry(),g=sampled(surface)
@@ -93,7 +118,38 @@ try{
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  await page.goto(new URL('./dist/study-demo.html',import.meta.url).href)
+ await page.locator('#orbit').tap()
+ const popover=page.locator('#cameras')
+ const beside=async(button,panel)=>{
+   const a=await button.boundingBox(),b=await panel.boundingBox()
+   assert(b.x>=a.x+a.width&&Math.abs(b.y+b.height/2-a.y-a.height/2)<2)
+ }
+ await beside(page.locator('#orbit'),popover)
+ for(const mode of ['two-point','perspective','iso']){
+   const option=popover.locator('[data-view="'+mode+'"]')
+   await option.tap()
+   assert.equal(await option.getAttribute('aria-pressed'),'true')
+ }
+ await page.screenshot({path:'dist/camera-options.png'})
+ await page.waitForTimeout(1150)
+ assert(await popover.isVisible())
+ await popover.waitFor({state:'hidden',timeout:1500})
  await page.locator('#draw').click()
+ const pen=await page.context().newCDPSession(page)
+ const penTap=async()=>{
+   for(const type of ['mousePressed','mouseReleased'])
+     await pen.send('Input.dispatchMouseEvent',{type,x:251,y:414,pointerType:'pen',button:'left',buttons:type==='mousePressed'?1:0,clickCount:1})
+ }
+ await penTap();await penTap()
+ assert.equal(await page.locator('#activeTool').innerText(),'지우개')
+ assert(await page.locator('#undo').isDisabled())
+ await page.screenshot({path:'dist/eraser-options.png'})
+ await page.locator('#pens').waitFor({state:'hidden',timeout:2900})
+ assert(await page.locator('#activeTool').isVisible())
+ await penTap();await penTap()
+ assert.equal(await page.locator('#activeTool').innerText(),'펜')
+ assert(await page.locator('#undo').isDisabled())
+ console.log('PASS tool popovers, idle hide, visible tool and pen-tip double tap without stray dots')
  await page.mouse.move(180,330);await page.mouse.down();await page.mouse.move(340,260,{steps:12});await page.mouse.up()
  const ink=()=>page.locator('#ink').evaluate(c=>c.toDataURL())
  const marked=await ink()
@@ -117,6 +173,7 @@ try{
  assert.equal(await ink(),marked)
  await page.reload()
  await page.waitForSelector('#ink.on')
+ assert.equal(await page.locator('[data-view="iso"]').getAttribute('aria-pressed'),'true')
  assert.equal(await ink(),marked)
  assert.equal(await page.locator('#save').count(),0)
  await page.click('#undo')
@@ -143,7 +200,7 @@ try{
    const frame=document.querySelector('iframe')
    window.onmessage=e=>{
      const reply=data=>frame.contentWindow.postMessage({jsonrpc:'2.0',...data},'*')
-     if(e.data.method==='ui/initialize')reply({id:1,result:{hostCapabilities:{message:{}},hostContext:{displayMode:'inline'}}})
+     if(e.data.method==='ui/initialize')reply({id:1,result:{hostCapabilities:{message:{},...(window.offerDownload?{downloadFile:{}}:{})},hostContext:{displayMode:'inline'}}})
      if(e.data.method==='ui/notifications/initialized')reply({method:'ui/notifications/tool-result',params:result})
      if(e.data.method==='ui/message'){
        window.sent=true
@@ -155,7 +212,12 @@ try{
        reply({id:e.data.id,result:{}})
      }
      if(e.data.method==='ui/request-display-mode')reply({id:2,result:{mode:'fullscreen'}})
-     if(e.data.method==='ui/open-link')window.exportUrl=e.data.params.url
+     if(e.data.method==='ui/open-link')window.openedLink=true
+     if(e.data.method==='ui/download-file'){
+       const [{type,resource}]=e.data.params.contents
+       window.hostDownload={type,uri:resource.uri,blob:resource.blob}
+       reply({id:e.data.id,result:{isError:!!window.denySave}})
+     }
    }
    frame.srcdoc=helper?html.replace('<script>','<script>window.openai={uploadFile:async file=>({fileId:file.size>1000?"sketch-id":null}),setWidgetState:s=>parent.staged=s,getFileDownloadUrl:async({fileId})=>({downloadUrl:fileId==="file_test"?"https://files.openai.com/model":""})};</script><script>'):html
  },{html,result,helper})
@@ -290,12 +352,13 @@ try{
    }finally{Date.now=now}
    assert.equal((await stream(ticket.slice(0,30)+'Xx'+ticket.slice(32)+'AA')).status,410)
    assert.equal((await stream('https://files.openai.com/test')).status,410)
+   assert.equal((await stream('share:'+ticket)).status,410)
    const url='https://corearc.kr/api/ideastage-mcp'
    let downloads=0
    await page.route(url,async route=>{
      assert.equal(route.request().method(),'POST')
      const response=await stream(route.request().postData())
-     if(route.request().postData().startsWith('share:'))return route.fulfill(response)
+     assert.equal(route.request().postData()===ticket,true)
      assert(noisy.equals(response.body))
      downloads++
      await route.fulfill(response)
@@ -314,46 +377,68 @@ try{
      db.close()
      return new Promise(resolve=>{item.onsuccess=()=>resolve(item.result.length===1)})
    })
+   await page.evaluate(()=>window.offerDownload=true)
    await page.setContent('<iframe width="460" height="440"></iframe>')
    await mountWidget(fallback.result)
    await intro.locator('#orbit').waitFor({timeout:18000})
+   await page.evaluate(()=>window.offerDownload=false)
    assert.equal(downloads,1,'cached card must not need another URL or download')
    await intro.locator('#cad').evaluate(()=>{
      Object.defineProperty(navigator,'platform',{value:'iPad'})
-     Object.defineProperty(navigator,'canShare',{value:()=>false})
+     Object.defineProperty(navigator,'canShare',{value:({files})=>files[0].type==='application/zip'})
    })
    await intro.locator('#cad').tap()
    await intro.locator('#exportSheet').screenshot({path:'dist/ipad-share.png'})
-   await intro.locator('#browserShare').tap()
-   await page.waitForFunction(()=>window.exportUrl?.includes('#share='))
-   const shareUrl=await page.evaluate(()=>window.exportUrl)
-   assert(!shareUrl.includes(ticket)&&!shareUrl.includes('signed-test'))
-   const short=new URL(shareUrl).hash.slice(7).split('!')[0]
-   assert.equal((await stream('share:'+short)).status,410)
-   try{
-     const issued=now()
-     Date.now=()=>issued+310000
-     assert.equal((await stream(short)).status,410)
-   }finally{Date.now=now}
-   const external=await browser.newPage({hasTouch:true})
-   external.setDefaultTimeout(8500)
-   await external.route('https://corearc.kr/ideastage/view**',route=>route.fulfill({contentType:'text/html',body:html}))
-   await external.route('https://corearc.kr/ideastage/cad/rhino3dm.wasm',route=>route.fulfill({path:'../public/cad/rhino3dm.wasm',contentType:'application/wasm'}))
-   await external.route(url,async route=>route.fulfill(await stream(route.request().postData())))
-   await external.addInitScript(()=>{
-     Object.defineProperty(navigator,'canShare',{value:()=>true})
+   assert.equal(await intro.locator('#browserShare,a').count(),0)
+   assert(await intro.locator('#nativeShare').isHidden())
+   await intro.locator('#saveFile').tap()
+   await intro.locator('#exportSheet').waitFor({state:'hidden'})
+   const saved=await page.evaluate(()=>window.hostDownload)
+   assert.equal(saved.type,'resource')
+   assert.equal(saved.uri,'file:///test.3dm')
+   assert(noisy.equals(Buffer.from(saved.blob,'base64')))
+   assert(await page.evaluate(()=>!window.openedLink&&!window.sent))
+   assert.equal(downloads,1)
+   await page.evaluate(()=>window.denySave=true)
+   await intro.locator('#cad').tap()
+   await intro.locator('#saveFile').tap()
+   await intro.locator('#saveFile:enabled').waitFor()
+   assert(await intro.locator('#exportSheet').isVisible())
+   const localDownload=page.waitForEvent('download')
+   await intro.locator('#saveFile').tap()
+   assert(noisy.equals(await readFile(await (await localDownload).path())))
+   console.log('PASS encrypted reopen and exact 3DM file save via host or device without external links')
+   await intro.locator('#cad').evaluate(()=>{
      Object.defineProperty(navigator,'share',{value:async({files})=>{
-       const hash=await crypto.subtle.digest('SHA-256',await files[0].arrayBuffer())
-       window.shared=Array.from(new Uint8Array(hash),c=>c.toString(16).padStart(2,'0')).join('')
+       const a=document.createElement('a')
+       a.href=URL.createObjectURL(files[0]);a.download=files[0].name;a.click()
      }})
    })
-   await external.goto(shareUrl)
-   await external.locator('#nativeShare').click({timeout:16000})
-   await external.waitForFunction(()=>window.shared)
-   assert.equal(await external.evaluate(()=>window.shared),createHash('sha256').update(noisy).digest('hex'))
-   assert.equal(new URL(external.url()).hash,'')
-   await external.close()
-   console.log('PASS 14-day relay, encrypted device reopen, blocked iPad share, short browser handoff and exact file')
+   await intro.locator('#cad').tap()
+   const zipButton=intro.locator('#zipShare')
+   assert(await zipButton.isVisible())
+   assert(await zipButton.evaluate(async button=>{
+     const read=File.prototype.arrayBuffer
+     let resume
+     File.prototype.arrayBuffer=()=>new Promise(resolve=>{resume=()=>resolve(new ArrayBuffer(1))})
+     try{
+       const pending=button.onclick()
+       document.getElementById('closeExport').click()
+       await document.getElementById('cad').onclick()
+       const fresh=button.onclick
+       resume()
+       await pending
+       return button.onclick===fresh&&!button.disabled&&document.getElementById('exportSheet').open
+     }finally{File.prototype.arrayBuffer=read}
+   }))
+   const zipDownload=page.waitForEvent('download')
+   await zipButton.tap()
+   const zipped=await zipDownload
+   assert.equal(zipped.suggestedFilename(),'IDEASTAGE.zip')
+   const contents=unzipSync(await readFile(await zipped.path()))
+   assert.deepEqual(Object.keys(contents),['test.3dm'])
+   assert(noisy.equals(contents['test.3dm']))
+   console.log('PASS stale ZIP ignored, fresh ZIP contains only the exact original 3DM')
    await page.unroute(url)
    console.log('PASS S02 encrypted fallback, no host URL helper, exact Rhino original, invalid ticket rejected',noisy.length)
  }finally{globalThis.fetch=realFetch}
@@ -402,7 +487,7 @@ try{
  await frame.locator('#draw').click()
  for(const selector of ['nav','#pens','aside']){
    const box=await frame.locator(selector).boundingBox()
-   if(selector==='#pens')assert(box.y>=350&&box.width<=136&&box.height<=50,JSON.stringify(box))
+   if(selector==='#pens')await beside(frame.locator('#draw'),frame.locator('#pens'))
    else assert(box.y>=48&&box.y+box.height<320,JSON.stringify(box))
  }
  assert(await frame.locator('#ink').evaluate(c=>!c.dispatchEvent(new Event('touchmove',{cancelable:true,bubbles:true}))))
@@ -426,12 +511,28 @@ try{
  await frame.locator('#scene').evaluate(()=>{
    window.openai.uploadFile=async()=>{throw Error('upload unavailable')}
    Object.defineProperty(navigator,'canShare',{value:()=>true})
-   Object.defineProperty(navigator,'share',{value:async({files})=>{
+   Object.defineProperty(navigator,'platform',{value:'iPad'})
+   window.openai.openExternal=()=>{window.externalOpened=true}
+   Object.defineProperty(navigator,'share',{value:async payload=>{
+     if(window.denied)throw new DOMException('blocked','NotAllowedError')
+     const {files}=payload
+     window.shareShape=[Object.keys(payload),files.length,files[0] instanceof File,files[0].name]
      window.sharedOriginal=await files[0].arrayBuffer()
    }})
  })
  await frame.locator('#cad').tap()
+ await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.sharedOriginal)
+ assert.deepEqual(await frame.locator('#scene').evaluate(()=>window.shareShape),[['files'],1,true,'test.3dm'])
+ assert(await frame.locator('#scene').evaluate(()=>!window.externalOpened&&!parent.openedLink))
  assert(bytes.equals(Buffer.from(await frame.locator('#scene').evaluate(()=>Array.from(new Uint8Array(window.sharedOriginal))))))
+ console.log('PASS iPad share sends one 3DM File without URL, text, external browser or host message')
+ await frame.locator('#cad').evaluate(()=>window.denied=true)
+ await frame.locator('#cad').tap()
+ await frame.locator('#exportSheet[open]').waitFor()
+ assert(await frame.locator('#saveFile').isVisible())
+ assert(await frame.locator('#scene').evaluate(()=>!window.externalOpened&&!parent.openedLink))
+ await frame.locator('#closeExport').tap()
+ console.log('PASS rejected iPad sharing offers file save without browser navigation')
  await frame.locator('#draw').click()
  await frame.locator('#ink').tap({position:{x:200,y:220}})
  await frame.locator('#send').click()
