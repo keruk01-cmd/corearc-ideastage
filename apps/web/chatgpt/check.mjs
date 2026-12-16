@@ -133,8 +133,10 @@ try{
  await page.goto('https://chatgpt.com/host')
  await page.setContent('<iframe width="460" height="440"></iframe>')
  const pilotCalls=[]
+ let offline=true
  await page.route('https://*.supabase.co/functions/v1/ideastage-pilot',route=>{
    pilotCalls.push(route.request().postDataJSON())
+   if(offline)return route.fulfill({status:503,headers})
    return route.fulfill({status:204,headers})
  })
  const mountWidget=async(result,helper=false)=>page.evaluate(({html,result,helper})=>{
@@ -278,6 +280,14 @@ try{
      return {status:res.code||200,headers,body:Buffer.concat(chunks)}
    }
    const ticket=fallback.result._meta.relayTicket
+   const now=Date.now
+   try{
+     const issued=now()
+     Date.now=()=>issued+8*86400000
+     assert.equal((await stream(ticket)).status,200)
+     Date.now=()=>issued+15*86400000
+     assert.equal((await stream(ticket)).status,410)
+   }finally{Date.now=now}
    assert.equal((await stream(ticket.slice(0,30)+'Xx'+ticket.slice(32)+'AA')).status,410)
    assert.equal((await stream('https://files.openai.com/test')).status,410)
    const url='https://corearc.kr/api/ideastage-mcp'
@@ -285,6 +295,7 @@ try{
    await page.route(url,async route=>{
      assert.equal(route.request().method(),'POST')
      const response=await stream(route.request().postData())
+     if(route.request().postData().startsWith('share:'))return route.fulfill(response)
      assert(noisy.equals(response.body))
      downloads++
      await route.fulfill(response)
@@ -296,6 +307,53 @@ try{
    const download=page.waitForEvent('download')
    await intro.locator('#cad').click()
    assert(noisy.equals(await readFile(await (await download).path())))
+   await page.waitForFunction(async()=>{
+     const db=await new Promise(resolve=>{const op=indexedDB.open('ideastage-archives');op.onsuccess=()=>resolve(op.result)})
+     if(!db.objectStoreNames.contains('encrypted')){db.close();return false}
+     const item=db.transaction('encrypted').objectStore('encrypted').getAll()
+     db.close()
+     return new Promise(resolve=>{item.onsuccess=()=>resolve(item.result.length===1)})
+   })
+   await page.setContent('<iframe width="460" height="440"></iframe>')
+   await mountWidget(fallback.result)
+   await intro.locator('#orbit').waitFor({timeout:18000})
+   assert.equal(downloads,1,'cached card must not need another URL or download')
+   await intro.locator('#cad').evaluate(()=>{
+     Object.defineProperty(navigator,'platform',{value:'iPad'})
+     Object.defineProperty(navigator,'canShare',{value:()=>false})
+   })
+   await intro.locator('#cad').tap()
+   await intro.locator('#exportSheet').screenshot({path:'dist/ipad-share.png'})
+   await intro.locator('#browserShare').tap()
+   await page.waitForFunction(()=>window.exportUrl?.includes('#share='))
+   const shareUrl=await page.evaluate(()=>window.exportUrl)
+   assert(!shareUrl.includes(ticket)&&!shareUrl.includes('signed-test'))
+   const short=new URL(shareUrl).hash.slice(7).split('!')[0]
+   assert.equal((await stream('share:'+short)).status,410)
+   try{
+     const issued=now()
+     Date.now=()=>issued+310000
+     assert.equal((await stream(short)).status,410)
+   }finally{Date.now=now}
+   const external=await browser.newPage({hasTouch:true})
+   external.setDefaultTimeout(8500)
+   await external.route('https://corearc.kr/ideastage/view**',route=>route.fulfill({contentType:'text/html',body:html}))
+   await external.route('https://corearc.kr/ideastage/cad/rhino3dm.wasm',route=>route.fulfill({path:'../public/cad/rhino3dm.wasm',contentType:'application/wasm'}))
+   await external.route(url,async route=>route.fulfill(await stream(route.request().postData())))
+   await external.addInitScript(()=>{
+     Object.defineProperty(navigator,'canShare',{value:()=>true})
+     Object.defineProperty(navigator,'share',{value:async({files})=>{
+       const hash=await crypto.subtle.digest('SHA-256',await files[0].arrayBuffer())
+       window.shared=Array.from(new Uint8Array(hash),c=>c.toString(16).padStart(2,'0')).join('')
+     }})
+   })
+   await external.goto(shareUrl)
+   await external.locator('#nativeShare').click({timeout:16000})
+   await external.waitForFunction(()=>window.shared)
+   assert.equal(await external.evaluate(()=>window.shared),createHash('sha256').update(noisy).digest('hex'))
+   assert.equal(new URL(external.url()).hash,'')
+   await external.close()
+   console.log('PASS 14-day relay, encrypted device reopen, blocked iPad share, short browser handoff and exact file')
    await page.unroute(url)
    console.log('PASS S02 encrypted fallback, no host URL helper, exact Rhino original, invalid ticket rejected',noisy.length)
  }finally{globalThis.fetch=realFetch}
@@ -387,8 +445,28 @@ try{
  await page.setContent('<iframe width="460" height="440"></iframe>')
  await mountWidget(result,true)
  await frame.locator('#policy[open]').waitFor()
- await frame.locator('#consent').click()
+ await frame.locator('#consent').tap()
  await frame.locator('#policy').waitFor({state:'hidden'})
+ await frame.locator('#orbit').tap()
+ await frame.getByText('Study · Pending').waitFor()
+ assert.deepEqual(pilotCalls.map(x=>x.action),['enable'])
+ offline=false
+ await page.setContent('<iframe width="460" height="440"></iframe>')
+ await mountWidget(result,true)
+ await frame.locator('#orbit').tap()
+ await frame.getByText('Study settings',{exact:true}).waitFor()
+ assert(await frame.locator('#policy').isHidden())
+ assert.equal(pilotCalls[0].key,pilotCalls[1].key)
+ pilotCalls.shift()
+ const originalConsent=await page.evaluate(()=>localStorage.getItem('ideastage:pilot-1'))
+ await page.evaluate(()=>localStorage.removeItem('ideastage:pilot-1-intro'))
+ await page.setContent('<iframe width="460" height="440"></iframe>')
+ await mountWidget(result,true)
+ await frame.locator('#orbit').tap()
+ await frame.locator('#studySettings').waitFor()
+ assert(await frame.locator('#policy').isHidden())
+ assert.equal(await page.evaluate(()=>localStorage.getItem('ideastage:pilot-1')),originalConsent)
+ console.log('PASS immediate ACCEPT while offline, retry with same key, existing consent and deadline preserved')
  await frame.locator('#draw').click()
  await frame.locator('#ink').tap({position:{x:250,y:245}})
  assert(await frame.locator('#studySettings').isHidden())

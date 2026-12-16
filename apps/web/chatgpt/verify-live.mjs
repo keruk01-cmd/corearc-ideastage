@@ -56,7 +56,7 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-477c80bdbc2d.html'
+const oldUri='ui://ideastage/model-c676ab9ac1f9.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')

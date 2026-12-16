@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {initPilot,pilotSample,submitSample,removeSample} from './pilot.mjs'
+import {shareArchive,takeHandoff} from './file-share.mjs'
+import {remember,restore} from './retained.mjs'
 import {downloadOriginal,inlineOriginal} from './transfer.mjs'
 import {fail,known,ReviewError} from './diagnostics.mjs'
 import {studio,relief,selection} from './finishes.mjs'
@@ -282,7 +284,7 @@ function mount(model){
   for(const slider of sliders)slider.oninput=()=>adjust(false)
   $('resetFinish').onclick=()=>changePart('')
   try{
-    const saved=decodeURIComponent(location.hash.split('!')[1]||'')||sessionStorage.getItem('finish:'+activeUrl)
+    const saved=model.handoff??(decodeURIComponent(location.hash.split('!')[1]||'')||sessionStorage.getItem('finish:'+activeUrl))
     if(saved){
       for(const [id,key] of Object.entries(JSON.parse(saved)))if(/^\d+$/.test(id))apply(Number(id),key)
       render()
@@ -298,7 +300,7 @@ function mount(model){
   }
   try{
     const data=JSON.parse(sessionStorage.getItem(draft))
-    if(data?.strokes?.length){
+    if(!model.handoff&&data?.strokes?.length){
       view={position:new T.Vector3().fromArray(data.position),target:new T.Vector3().fromArray(data.target)}
       strokes=data.strokes
       mode(true)
@@ -359,27 +361,16 @@ function mount(model){
     }
     $('dismiss').onclick=()=>$('receipt').hidden=true
     let prepared
-    async function share(blob,name){
-      const file=new File([blob],name,{type:'application/octet-stream'})
-      const info=name+' · '+(file.size<1048576?Math.ceil(file.size/1024)+' KB':(file.size/1048576).toFixed(1)+' MB')
-      try{
-        if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
-          if(prepared&&navigator.userActivation?.isActive===false){
-            receipt('공유 아이콘을 한 번 더 눌러 주세요.',info,0)
-            return
-          }
-          await navigator.share({files:[file]})
-          $('receipt').hidden=true
-          return
-        }
-      }catch(e){
-        if(e.name==='AbortError'){receipt('공유를 취소했습니다',name);return}
-      }
-      const a=document.createElement('a')
-      a.href=URL.createObjectURL(file);a.download=name
-      document.body.append(a);a.click();a.remove()
-      setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-      receipt('다운로드 요청 · 다운로드 목록을 확인하세요',info)
+    let fromBrowser=!!model.handoff
+    function share(blob,name){
+      $('receipt').hidden=true
+      const result=shareArchive({blob,name,hash:model.key,settings:JSON.stringify(overrides),ticket:model.ticket,
+        receipt,fromBrowser,openBrowser(href){
+          if(window.openai?.openExternal)return window.openai.openExternal({href})
+          post('ui/open-link',{url:href},4)
+        }})
+      fromBrowser=false
+      return result
     }
     $('cad').onclick=async()=>{
       $('cad').disabled=true
@@ -404,6 +395,7 @@ function mount(model){
       }catch{receipt('3DM 공유 실패','형상 또는 네트워크 연결을 확인한 뒤 다시 시도하세요.',0)}
       finally{$('cad').disabled=false;$('cad').removeAttribute('aria-busy')}
     }
+    if(fromBrowser)$('cad').click()
     if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
   }else if(!embedded&&new URLSearchParams(location.search).get('download')==='3dm')$('cad').click()
   const imageBlob=data=>new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})
@@ -632,17 +624,23 @@ async function openFile(source){
   $('status').hidden=false
   progress('원본 연결 중')
   try{
-    const file=await resolveFile(source)
+    const ticket=embedded&&!source.fileBytes&&source.relayTicket
+    const saved=ticket&&await restore(ticket)
+    if(pending)return
+    const file=saved?.blob||await resolveFile(source)
     if(pending)return
     stage='V02'
     progress('파일 읽는 중',0,file.size)
-    const model=await readOriginal(file,source.fileName||source.name||'',progress,source.sha256)
+    const model=await readOriginal(file,source.fileName||source.name||'',progress,source.sha256||saved?.hash)
     stage='V03'
     progress('3D 화면 준비 중')
     await new Promise(resolve=>setTimeout(resolve,24))
     $('loadBar').hidden=true
+    model.ticket=embedded?source.relayTicket:undefined
+    model.handoff=source.settings
     activeUrl='sha256:'+model.key
     mount(model)
+    if(ticket&&!saved)void remember(ticket,file,model.key)
     lastSource=lastResult=lastMeta=toolInput=null
   }catch(e){
     activeUrl=null
@@ -781,7 +779,10 @@ if(embedded){
       }else if(error)hint('이 환경에서는 확대를 지원하지 않습니다.')
       else context({displayMode:result?.mode||result?.displayMode})
     }
-    if(id===4&&error)hint('대화의 모델 링크를 열고 공유 아이콘을 누르세요.')
+    if(id===4&&error){
+      if($('exportSheet').open)$('exportInfo').textContent='외부 브라우저를 열 수 없습니다.'
+      else hint('대화의 모델 링크를 열고 공유 아이콘을 누르세요.')
+    }
     if(method==='ui/notifications/host-context-changed')context(params)
     if(method==='ui/notifications/tool-input'){toolInput=params?.arguments;receive()}
     if(method==='ui/notifications/tool-result'){
@@ -789,7 +790,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.9.1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.10.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai
@@ -819,7 +820,9 @@ if(embedded){
     window.addEventListener('pageshow',update)
     setInterval(update,90000)
   }
-  if(location.hash.startsWith('#v1.'))show(base+location.hash.slice(4))
+  const handoff=takeHandoff()
+  if(handoff)openFile(handoff)
+  else if(location.hash.startsWith('#v1.'))show(base+location.hash.slice(4))
   else picker()
   window.addEventListener('hashchange',()=>location.reload())
 }

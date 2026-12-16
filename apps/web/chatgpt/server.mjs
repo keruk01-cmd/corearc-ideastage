@@ -48,14 +48,14 @@ export function rpc({method,id,params}){
   switch(method){
     case 'initialize':return reply({
       protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)?params.protocolVersion:'2025-11-25',
-      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.9.1',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
+      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.10.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
     })
     case 'ping':return reply({})
     case 'resources/list':return reply({resources:[resource]})
     case 'resources/templates/list':return reply({resourceTemplates:[]})
     case 'resources/read':
       if(!/^ui:\/\/ideastage\/model-(v1|[a-f0-9]{12})\.html$/.test(params?.uri))return error(-32002,'Unknown resource')
-      return reply({contents:[{uri:params.uri,mimeType,text:html,_meta:{'openai/widgetDescription':'Interactive 3D view of the supplied geometry with orbit, sketch attachment and Rhino export.',ui:{csp:{connectDomains:['https://corearc.kr','https://flxwmafcbzrpwhtpnzzc.supabase.co','https://*.oaiusercontent.com','https://chatgpt.com','https://files.openai.com'],resourceDomains:[]}}}}]})
+      return reply({contents:[{uri:params.uri,mimeType,text:html,_meta:{'openai/widgetCSP':{redirect_domains:['https://corearc.kr']},'openai/widgetDescription':'Interactive 3D view of the supplied geometry with orbit, sketch attachment and Rhino export.',ui:{csp:{connectDomains:['https://corearc.kr','https://flxwmafcbzrpwhtpnzzc.supabase.co','https://*.oaiusercontent.com','https://chatgpt.com','https://files.openai.com'],resourceDomains:[]}}}}]})
     case 'tools/list':return reply({tools:[tool,bytesTool]})
     case 'tools/call':
       const args=params?.arguments??{}
@@ -132,7 +132,7 @@ export default async function handler(req,res){
       const file=body.params.arguments.file
       await attach(result.result,file)
       const info=result.result.structuredContent
-      if(['S02','T05','T06'].includes(info.relayCode)){
+      if(info.inline||['S02','T05','T06'].includes(info.relayCode)){
         result.result._meta.relayTicket=await seal(file.download_url)
       }
     }

@@ -16,14 +16,37 @@ async function request(action,key,extra={}){
     if(!r.ok)throw Error('pilot')
   }finally{clearTimeout(timer)}
 }
+// Keep the original key, consent deadline and notice across viewer releases.
+// A pending opt-in never authorizes uploads until the server confirms it.
+let registration
+function register(){
+  const pending=read()
+  if(!pending?.pending)return Promise.resolve()
+  if(registration)return registration
+  registration=(async()=>{
+    try{
+      await request('enable',pending.key)
+      const latest=read()
+      if(latest?.key===pending.key&&latest.pending)
+        localStorage.setItem(store,JSON.stringify({key:pending.key,until:pending.until,enabled:true}))
+    }catch{} // Retry with the same key when the connection or widget returns.
+    finally{registration=null;sync()}
+  })()
+  sync()
+  return registration
+}
 function sync(){
   const state=read()
   $('studySettings').hidden=!state
   $('consent').textContent=state?'Stop sharing & delete samples':'ACCEPT'
-  $('pilotInfo').textContent=state?.enabled?'Sharing until '+new Date(state.until).toLocaleDateString('en-US')+'.':state?'Sharing is off. Retry deletion.':''
+  $('studySettings').textContent=state?.pending?(registration?'Study · Connecting…':'Study · Pending'):'Study settings'
+  $('pilotInfo').textContent=state?.pending?'Your choice is saved. Sharing starts after the server confirms it.':state?.enabled?'Sharing until '+new Date(state.until).toLocaleDateString('en-US')+'.':state?'Sharing is off. Retry deletion.':''
 }
 export function initPilot(){
   sync()
+  void register()
+  window.addEventListener('online',register)
+  window.addEventListener('pageshow',register)
   // Remember presentation separately from permission, including after withdrawal.
   const seen=store+'-intro'
   const dialog=$('policy')
@@ -53,7 +76,7 @@ export function initPilot(){
   }
   window.addEventListener('storage',sync)
   window.addEventListener('pageshow',sync)
-  $('studySettings').onclick=()=>openPolicy()
+  $('studySettings').onclick=()=>{void register();openPolicy()}
   dialog.addEventListener('close',()=>{try{localStorage.setItem(seen,'1')}catch{}})
   $('closePolicy').onclick=()=>$('policy').close()
   $('consent').onclick=async()=>{
@@ -62,16 +85,17 @@ export function initPilot(){
     $('pilotInfo').textContent='Please wait…'
     try{
       if(prior){
-        localStorage.setItem(store,JSON.stringify({...prior,enabled:false}))
+        localStorage.setItem(store,JSON.stringify({key:prior.key,until:prior.until,enabled:false}))
+        await registration
         await request('withdraw',prior.key)
         localStorage.removeItem(store)
       }else{
         const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('')
-        localStorage.setItem(store+'-test','1')
-        localStorage.removeItem(store+'-test')
         const until=Date.now()+30*86400000
-        await request('enable',key)
-        localStorage.setItem(store,JSON.stringify({enabled:true,key,until}))
+        localStorage.setItem(store,JSON.stringify({enabled:false,pending:true,key,until}))
+        dialog.close()
+        void register()
+        return
       }
       sync()
       dialog.close()
@@ -84,6 +108,7 @@ export function initPilot(){
 // Capture only submitted ink. No model pixels, raw stroke history or drafts.
 export function pilotSample(canvas){
   const state=read()
+  if(state?.pending)void register()
   if(!state?.enabled)return
   for(const size of [800,512,320]){
     const image=document.createElement('canvas')
