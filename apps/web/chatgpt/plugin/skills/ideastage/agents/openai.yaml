@@ -1,4 +1,4 @@
 interface:
   display_name: "IDEASTAGE"
-  short_description: "Review and annotate completed 3D files"
-  default_prompt: "Use $ideastage to open my original file for sketch review."
+  short_description: "Model from photos and show the completed 3DM inline"
+  default_prompt: "Use $ideastage to model this photo and show the resulting Rhino file in the chat viewer."

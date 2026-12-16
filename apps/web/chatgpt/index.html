@@ -4,7 +4,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="build" content="__BUILD_ID__">
 <title>IDEASTAGE · 3D</title>
-<style>
+<style id="viewerStyle">
 *{box-sizing:border-box}body{margin:0;background:#f2f2f2;color:#222;font:14px system-ui;user-select:none}
 main{height:100dvh;position:relative;overflow:hidden}body.inline main{height:410px}
 canvas{position:absolute;inset:0;touch-action:none}#ink{pointer-events:none}#ink.on{pointer-events:auto;cursor:crosshair}
@@ -62,6 +62,7 @@ button:disabled{opacity:.35;cursor:default}output{position:absolute;left:50%;top
 #surfaceControls label{display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:12px}
 #surfaceControls input{width:0;flex:1;accent-color:#222222;height:30px}
 #surfaceControls span{width:34px;text-align:right;font-variant-numeric:tabular-nums}
+#kind[data-release]::after{display:block;text-align:right;content:attr(data-release);font-size:10px;opacity:.82}
 #finishes:not([hidden])~#kind{display:none}
 #notice{font-size:11px;line-height:1.5;color:#666}
 @media(min-width:800px){#finishes{top:var(--top)}}

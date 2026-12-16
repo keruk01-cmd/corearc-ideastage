@@ -101,6 +101,7 @@ function mount(model){
   const highlight=selection()
   studio(renderer,scene,group,box)
   $('kind').textContent=model.group?.userData.kind||'이전 설계 링크'
+  if(embedded)$('kind').dataset.release='v1.17.0'
   scene.add(group)
   const displayCamera=projections(camera,controls.target)
   let projection='perspective'
@@ -871,7 +872,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.16.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.17.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai

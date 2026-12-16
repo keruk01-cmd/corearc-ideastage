@@ -9,7 +9,7 @@ import {example} from './example.mjs'
 import {archive} from './archive.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const root='https://corearc.kr'
-const files=['view-release.json','view','share','view.webmanifest','ideastage.zip','ideastage-links.zip']
+const files=['view-release.json','viewer-runtime.js','view','share','view.webmanifest','ideastage.zip','ideastage-links.zip']
 for(const file of files){
   const response=await fetch(root+'/ideastage/'+file+'?release='+JSON.parse(await readFile('dist/ideastage/view-release.json','utf8')).version,{redirect:'error'})
   console.log(file,response.status,response.headers.get('content-type'))
@@ -17,6 +17,7 @@ for(const file of files){
   const expected=await readFile('dist/ideastage/'+(['view','share'].includes(file)?file+'.html':file))
   const actual=Buffer.from(await response.arrayBuffer())
   if(file==='view-release.json')console.log(actual.toString().slice(0,45),response.headers.get('x-vercel-cache'))
+  if(['viewer-runtime.js','view-release.json'].includes(file))assert.equal(response.headers.get('access-control-allow-origin'),'*')
   assert(expected.equals(actual),file+' release mismatch')
 }
 const call=async(method,params={})=>{
@@ -110,11 +111,12 @@ try{
       if(data.method==='ui/request-display-mode')send({id:data.id,result:{mode:data.params.mode}})
     }
     frame.srcdoc=html
-  },{inline,html})
+  },{inline,html:html.replaceAll(manifest.version,'1.0.1').replaceAll(release.version,'000000000000')})
   const frame=page.frameLocator('iframe')
   await frame.locator('#policy[open]').waitFor({timeout:8000})
   assert.deepEqual(await page.evaluate(()=>window.widgetInfo),{name:serverInfo.name,version:manifest.version})
-  console.log('PASS widget, server and plugin versions match',manifest.version)
+  assert.equal(await frame.locator('#kind').getAttribute('data-release'),'v'+manifest.version)
+  console.log('PASS cached card loads live viewer, server and plugin versions match',manifest.version)
   await frame.locator('#closePolicy').tap()
   console.log('PASS optional research dialog on first visible model')
   await frame.locator('#expand').tap()

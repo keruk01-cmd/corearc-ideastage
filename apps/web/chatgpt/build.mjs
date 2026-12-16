@@ -2,16 +2,31 @@ import {build} from 'esbuild'
 import {readFile,mkdir,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
+import {startWidget} from './widget-start.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const options={absWorkingDir:process.cwd(),bundle:true,minify:true,legalComments:'inline',charset:'utf8'}
 const js=await build({...options,entryPoints:['viewer.mjs'],define:{'import.meta.url':'"https://corearc.kr/ideastage/cad/rhino3dm.module.js"'},external:['/ideastage/cad/*','module','fs','url','crypto','ws','path'],write:false})
-const source=(await readFile('index.html','utf8')).replace('/*APP*/',()=>js.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'))
+const template=await readFile('index.html','utf8')
+const runtime=JSON.parse(await readFile('plugin/.codex-plugin/plugin.json','utf8')).version
+const app=js.outputFiles[0].text
+const boot='('+startWidget.toString()+')(()=>{\n'+app+'\n},'+JSON.stringify(runtime)+')'
+const source=template.replace('/*APP*/',()=>boot.replace(/<\/script/gi,'<\\/script'))
 const version=createHash('sha256').update(source).digest('hex').slice(0,12)
 const html=source.replaceAll('__BUILD_ID__',version)
 await mkdir('dist/ideastage',{recursive:true})
 await writeFile('dist/ideastage/view.html',html)
 await writeFile('dist/ideastage/share.html',await readFile('share.html'))
-await writeFile('dist/ideastage/view-release.json',JSON.stringify({version}))
+const style=html.match(/<style id="viewerStyle">([\s\S]*?)<\/style>/)[1]
+const main=html.match(/<main>([\s\S]*?)<\/main>/)[1]
+const script=`window.ideastageRuntime?.("${version}",()=>{
+  document.querySelector('meta[name=build]').content="${version}"
+  document.getElementById('viewerStyle').textContent=${JSON.stringify(style)}
+  document.querySelector('main').innerHTML=${JSON.stringify(main)}
+  ;${app}
+})`
+const integrity='sha384-'+createHash('sha384').update(script).digest('base64')
+await writeFile('dist/ideastage/viewer-runtime.js',script)
+await writeFile('dist/ideastage/view-release.json',JSON.stringify({version,runtime,integrity,api:1}))
 await writeFile('dist/ideastage/view.webmanifest',JSON.stringify({
   name:'IDEASTAGE Viewer',short_name:'IDEASTAGE',id:'/ideastage/view',
   start_url:'/ideastage/view',scope:'/ideastage/view',display:'standalone',

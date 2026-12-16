@@ -1,14 +1,16 @@
 {
   "name": "ideastage",
-  "version": "1.16.0",
-  "description": "Review native Rhino NURBS and Brep 3DM files and mark up views for feedback without modifying the source.",
+  "version": "1.17.0",
+  "description": "Use IDEASTAGE for photo or sketch to 3D modeling, revisions and reopening existing Rhino 3DM models. Show the interactive viewer in the same reply as the completed file.",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "IDEASTAGE",
     "logo": "./assets/ideastage.png",
     "composerIcon": "./assets/ideastage.png",
-    "shortDescription": "채팅에서 NURBS 원본 3DM을 바로 보고 확대해 회전하거나 스케치하세요.",
-    "defaultPrompt": ["NURBS로 완성한 원본 3DM을 이 대화에서 바로 보여줘."]
+    "shortDescription": "사진·스케치로 3D 모델을 만들거나 수정하고 같은 답변에서 3DM을 바로 확인하세요.",
+    "defaultPrompt": [
+      "사진을 보고 3D 모델을 만들어 완성한 3DM을 이 대화에서 바로 보여줘."
+    ]
   }
 }

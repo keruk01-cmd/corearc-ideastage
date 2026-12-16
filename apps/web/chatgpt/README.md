@@ -2,11 +2,17 @@
 
 ChatGPT가 NURBS 곡면이나 Brep으로만 구성된 원본 3DM을 완성하면 IDEASTAGE가 같은 대화에서 검토한다. 설계와 수정은 ChatGPT가 독립적으로 진행한다. [작업 지침](project-instructions.md)과 [검증 기록](../../../docs/IMPLEMENTATION_STATUS.md)을 함께 관리한다.
 
-## 1.16.0 게시 정보
+## 1.17.0 게시 정보
 
-- 이름은 IDEASTAGE, 버전은 `1.16.0`이다.
+- 이름은 IDEASTAGE, 버전은 `1.17.0`이다.
 - 정상 도구 응답은 전송 안내를 출력하지 않는다. ChatGPT 답변에도 전송·표시 완료 문구를 추가하지 않도록 지시한다. 생성 직후의 일시적 다운로드 오류와 늦게 도착한 파일 정보를 다시 확인한다.
 - 서버와 뷰어 버전은 운영 배포로 반영한다. ChatGPT 개인 플러그인 등록 화면의 게시 상태는 별도로 확인한다.
+
+## 사진 모델링에서 채팅 뷰어까지
+
+IDEASTAGE를 선택해 사진이나 스케치로 모델을 만들면 ChatGPT가 같은 턴에서 완성 파일로 `review_file`을 호출하도록 플러그인 스킬과 서버 도구 설명에 명시했다. ChatGPT가 호출을 생략하면 서버가 임의로 대화에 카드를 삽입할 수 없다. 사진은 뷰어 도구의 입력이 아니다. 이전 대화에선 **기존 3DM을 다시 만들지 말고 IDEASTAGE 최신 뷰어로 열어줘**라고 요청해 같은 원본으로 새 카드를 받을 수 있다. 원본 참조 또는 바이트가 필요하다.
+
+1.17.0부터 임베드 카드가 열릴 때 공개 배포 정보만 조회한다. 같은 API의 더 높은 버전이 있으면 고정된 corearc.kr 경로에서 SHA-384 무결성 검사를 거친 스크립트로 화면과 코드를 함께 갱신한다. 시작 전에 수신한 도구 입력과 결과를 전달하며 시작 후에는 교체하지 않는다. 오프라인·지연·검증 실패 시 내장본을 사용한다. 우측 형식 표시 아래 버전으로 확인한다. 1.16.0 이하 HTML 자체가 호스트에 저장된 경우 그 카드에는 이 로직이 없다. 서버가 이전 URI를 새로 읽어 줄 때는 최신 뷰어를 반환한다.
 
 ## 뷰를 복사해 ChatGPT에서 스케치하기
 
@@ -117,9 +123,9 @@ node apps/web/chatgpt/check.mjs
 ## 배포와 게시
 
 1. 공유 함수가 바뀌면 별도의 `ideastage-share` 배포와 링크 테스트도 수행한다. 원본 보관 함수가 변경됐으면 먼저 Supabase의 `ideastage-archive` 함수만 갱신한다. 프로브 검증 후 호스트를 배포하고 이전에 기록된 진단 객체가 읽히는지 확인한다. 이 저장소에는 소스와 테스트를 커밋한다. 운영 배포는 별도 [COREARC 호스트 저장소](https://github.com/keruk01-cmd/corearc_web)에서 수행한다.
-2. `dist/` 아래의 `api/ideastage-mcp.mjs`와 `ideastage/`의 `view.html`, `share.html`, `view-release.json`, `view.webmanifest`, `ideastage.zip`, `ideastage-links.zip` 중 변경된 파일을 호스트의 같은 상대 경로에 반영한다. 기존 웹앱과 서비스 워커를 유지한다. 롤백은 해당 호스트 배포 커밋만 되돌린다.
+2. `dist/` 아래의 `api/ideastage-mcp.mjs`와 `ideastage/`의 `view.html`, `viewer-runtime.js`, `share.html`, `view-release.json`, `view.webmanifest`, `ideastage.zip`, `ideastage-links.zip` 중 변경된 파일을 호스트의 같은 상대 경로에 반영한다. 기존 웹앱과 서비스 워커를 유지한다. 롤백은 해당 호스트 배포 커밋만 되돌린다.
 3. 배포 후 `node apps/web/chatgpt/verify-live.mjs`를 실행한다. 운영 파일과 로컬 산출물을 바이트 단위로 비교하므로 배포 당시의 ZIP을 사용한다. 운영 MCP 응답과 이전 리소스 URI도 검사한다.
-4. ChatGPT 연결 주소는 `https://corearc.kr/api/ideastage-mcp`이며 인증은 없다. 도구 정의가 변경되면 연결에서 도구를 새로고침한다. 개인 플러그인의 이름·설명·등록 버전은 ChatGPT 편집 화면에서 별도로 게시한다. 저장소의 ZIP은 개발용 배포 산출물이며 사용자가 매번 설치할 필요는 없다.
+4. ChatGPT 연결 주소는 `https://corearc.kr/api/ideastage-mcp`이며 인증은 없다. 배포 후 ChatGPT 설정 → 플러그인 → IDEASTAGE → 도구 새로 고침을 실행한다. 편집기 스킬 목록에서 ideastage가 등록되어 있고 본문이 project-instructions.md와 일치하는지 확인한다. 공개 view-release.json과 viewer-runtime.js에 CORS와 재검증 헤더를 유지한다. 개인 플러그인의 이름·설명·등록 버전은 ChatGPT 편집 화면에서 별도로 게시한다. 저장소의 ZIP은 개발용 배포 산출물이며 사용자가 매번 설치할 필요는 없다.
 5. 실제 iPad ChatGPT에서 새 대화의 도구 호출, 카드 표시, 확대, 카메라, 재질, 스케치 복사와 채팅 붙여넣기, 3DM 저장까지 확인한다. 모의 호스트 결과와 실기기 결과를 구분해 기록한다.
 
 [독립 뷰어](https://corearc.kr/ideastage/view)는 수동으로 파일을 열 수 있다. 원본을 연 동안이나 편집 중에는 자동 새로고침을 보류한다.

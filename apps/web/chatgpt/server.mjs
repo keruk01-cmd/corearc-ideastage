@@ -11,16 +11,16 @@ import {pipeline} from 'node:stream/promises'
 import {inlineLimit,ReviewError} from './diagnostics.mjs'
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 const quiet='Do not mention file transfer, tool calls or viewer status in the final answer. Never claim the file was sent, connected, opened or displayed. '
-const rule='For IDEASTAGE, create and revise the actual Rhino .3dm as native NURBS surfaces or Brep polysurfaces only. Keep trims, materials and render caches. Never use standalone meshes, mesh-to-Brep faceting, proxy geometry or an illustration. Immediately open the exact finished .3dm in chat. Deliver only that Rhino .3dm file and this interactive viewer. Do not create separate CAD, DWG, DXF, STEP, GLB, USDZ or image deliverables. '+quiet
+const rule='When IDEASTAGE is requested with a photo, image or sketch, use it as modeling reference. After creating or revising the 3DM, call review_file in the SAME turn BEFORE the final answer, even if the user did not explicitly ask to open it. A download link alone is incomplete. For older models or a missing viewer, call the tool again on the existing original without regenerating it. Never send the photo itself to these tools. For IDEASTAGE, create and revise the actual Rhino .3dm as native NURBS surfaces or Brep polysurfaces only. Keep trims, materials and render caches. Never use standalone meshes, mesh-to-Brep faceting, proxy geometry or an illustration. Immediately open the exact finished .3dm in chat. Deliver only that Rhino .3dm file and this interactive viewer. Do not create separate CAD, DWG, DXF, STEP, GLB, USDZ or image deliverables. '+quiet
 const originalOnly='If a file reference fails, retry once with a fresh reference to the same archive or exact verified bytes when supported. Keep the model and sketches in chat. Never ask the user to save or reselect files. An original NURBS/Brep 3DM is required. Use review_file with its ChatGPT file reference, or review_3dm_bytes with the exact file bytes and SHA-256. If unavailable, explain why the viewer cannot open. Never substitute a mesh or ask for manual loading.'
 const renderMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,
   'openai/toolInvocation/invoking':'3D 뷰어 준비 중'}
 
 const tool={
   name:'review_file',title:'NURBS 원본 3DM 보기 · 스케치',
-  description:rule+'Prefer review_file with the actual file reference. If no file ID is available, use review_3dm_bytes only for an exact, verified copy.',
+  description:'Use this when displaying an existing 3DM or completing an IDEASTAGE 3D model from a photo, sketch or revision. Render the finished model inline now. '+rule+'Prefer review_file with the actual file reference. If no file ID is available, use review_3dm_bytes only for an exact, verified copy.',
   inputSchema:{type:'object',additionalProperties:false,required:['file'],properties:{file:{
-    type:'object',additionalProperties:false,required:['download_url','file_id'],
+    type:'object',description:'The final verified Rhino .3dm file reference from this conversation, never the input photograph or a local path.',additionalProperties:false,required:['download_url','file_id'],
     properties:{download_url:{type:'string'},file_id:{type:'string'},file_name:{type:'string'},mime_type:{type:'string'}}
   }}},
   annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false,idempotentHint:true},
@@ -28,7 +28,7 @@ const tool={
 }
 const bytesTool={
   name:'review_3dm_bytes',title:'NURBS 3DM 원본 데이터 보기',
-  description:rule+'Use only for a small sandbox .3dm without an attachable file ID. Compute base64 and SHA-256 from the exact same binary using code. Never author or estimate encoded data.',
+  description:'Use this when the completed 3DM lacks an attachable file reference. '+rule+'Use only for a small sandbox .3dm without an attachable file ID. Compute base64 and SHA-256 from the exact same binary using code. Never author or estimate encoded data.',
   inputSchema:{type:'object',additionalProperties:false,required:['base64','sha256'],properties:{
     base64:{type:'string',maxLength:1800000,description:'Standard base64 of the entire original Rhino archive, no prefix or whitespace.'},
     sha256:{type:'string',pattern:'^[A-Fa-f0-9]{64}$',description:'Hex SHA-256 of the binary archive before encoding.'}
@@ -48,14 +48,14 @@ export function rpc({method,id,params}){
   switch(method){
     case 'initialize':return reply({
       protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)?params.protocolVersion:'2025-11-25',
-      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.16.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
+      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.17.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
     })
     case 'ping':return reply({})
     case 'resources/list':return reply({resources:[resource]})
     case 'resources/templates/list':return reply({resourceTemplates:[]})
     case 'resources/read':
       if(!/^ui:\/\/ideastage\/model-(v1|[a-f0-9]{12})\.html$/.test(params?.uri))return error(-32002,'Unknown resource')
-      return reply({contents:[{uri:params.uri,mimeType,text:html,_meta:{'openai/widgetCSP':{redirect_domains:['https://corearc.kr']},'openai/widgetDescription':'Interactive 3D view of the supplied geometry with orbit, sketch copying and Rhino export.',ui:{permissions:{clipboardWrite:{}},csp:{connectDomains:['https://corearc.kr','https://flxwmafcbzrpwhtpnzzc.supabase.co','https://*.oaiusercontent.com','https://chatgpt.com','https://files.openai.com'],resourceDomains:[]}}}}]})
+      return reply({contents:[{uri:params.uri,mimeType,text:html,_meta:{'openai/widgetCSP':{resource_domains:['https://corearc.kr'],redirect_domains:['https://corearc.kr']},'openai/widgetDescription':'Interactive 3D view of the supplied geometry with orbit, sketch copying and Rhino export.',ui:{permissions:{clipboardWrite:{}},csp:{connectDomains:['https://corearc.kr','https://flxwmafcbzrpwhtpnzzc.supabase.co','https://*.oaiusercontent.com','https://chatgpt.com','https://files.openai.com'],resourceDomains:['https://corearc.kr']}}}}]})
     case 'tools/list':return reply({tools:[tool,bytesTool]})
     case 'tools/call':
       const args=params?.arguments??{}

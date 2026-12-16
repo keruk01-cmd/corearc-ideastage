@@ -50,6 +50,12 @@ const result=run({file:{file_id:'file_test',download_url:'https://files.openai.c
 assert(!JSON.stringify(result).includes('signed-test'))
 assert.deepEqual(result.content,[])
 assert(call('tools/list').tools.every(t=>t.description.includes('Do not mention file transfer')))
+const published=JSON.parse(await readFile('plugin/.codex-plugin/plugin.json','utf8'))
+const skill=await readFile('plugin/skills/ideastage/SKILL.md','utf8')
+assert(skill.endsWith(await readFile('project-instructions.md','utf8')))
+assert.match(skill,/사진[\s\S]*같은 턴[\s\S]*review_file/)
+assert.match(tool.description,/photo[\s\S]*review_file in the SAME turn BEFORE/)
+assert.equal(call('initialize').serverInfo.version,published.version)
 const rhino=await initRhino()
 {
  const eye=new PerspectiveCamera(34,1.5,.001,200),target=new Vector3(1,-2,3)
@@ -249,6 +255,9 @@ try{
  await page.route('https://corearc.kr/ideastage/cad/rhino3dm.wasm',route=>route.fulfill({headers,path:'../public/cad/rhino3dm.wasm',contentType:'application/wasm'}))
  await page.route('https://chatgpt.com/host',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
  await page.route('https://corearc.kr/api/ideastage-mcp',route=>route.fulfill({headers,status:410}))
+ const releaseUrl='https://corearc.kr/ideastage/view-release.json'
+ const current=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8'))
+ await page.route(releaseUrl,r=>r.fulfill({headers,json:current}))
  await page.goto('https://chatgpt.com/host')
  await page.setContent('<iframe width="460" height="440"></iframe>')
  const pilotCalls=[]
@@ -283,6 +292,39 @@ try{
    }
    frame.srcdoc=helper?html.replace('<script>','<script>window.openai={uploadFile:async file=>({fileId:file.size>1000?"sketch-id":null}),setWidgetState:s=>parent.staged=s,getFileDownloadUrl:async({fileId})=>({downloadUrl:fileId==="file_test"?"https://files.openai.com/model":""})};</script><script>'):html
  },{html,result,helper})
+ // Simulate an older cached card with the loader, including an early host notification.
+ {
+   const script=await readFile('dist/ideastage/viewer-runtime.js')
+   const runtimeUrl='https://corearc.kr/ideastage/viewer-runtime.js?v='+current.version
+   let valid=true,loads=0
+   await page.route(runtimeUrl,r=>{
+     loads++
+     return r.fulfill({headers,contentType:'application/javascript',body:valid?script:'throw Error("bad runtime")'})
+   })
+   const stale=html.replaceAll(published.version,'1.0.1').replaceAll(current.version,'000000000000')
+   for(const mode of ['update','integrity','offline']){
+     valid=mode==='update'
+     if(mode==='offline')await page.route(releaseUrl,r=>r.abort(),{times:1})
+     await page.evaluate(({stale,shown})=>{
+       window.started=[]
+       window.onmessage=e=>{if(e.data.method==='ui/initialize')window.started.push(e.data.params.appInfo.version)}
+       const f=document.querySelector('iframe')
+       f.onload=()=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:shown},'*')
+       f.srcdoc=stale
+     },{stale,shown})
+     const target=page.frameLocator('iframe')
+     await page.waitForFunction(()=>window.started.length)
+     await target.locator('body.model #captureView').waitFor({state:'visible',timeout:8000})
+     const wanted=valid?published.version:'1.0.1'
+     assert.deepEqual(await page.evaluate(()=>window.started),[wanted])
+     assert.equal(await target.locator('#kind').getAttribute('data-release'),'v'+wanted)
+     await page.setContent('<iframe width="460" height="440"></iframe>')
+   }
+   assert.equal(loads,2)
+   await page.unroute(runtimeUrl)
+   await page.evaluate(()=>{window.onmessage=null;localStorage.removeItem('ideastage:pilot-1-intro')})
+   console.log('PASS cached widget migration, early 3DM result, integrity failure and offline fallback')
+ }
  // Simulate a host with no getFileDownloadUrl bridge and a signed file input.
  await mountWidget(result,false)
  const signedInput=()=>page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({
