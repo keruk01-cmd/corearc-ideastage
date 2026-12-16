@@ -56,7 +56,7 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-824d25c7af4e.html'
+const oldUri='ui://ideastage/model-477c80bdbc2d.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -109,6 +109,11 @@ try{
   console.log('PASS optional research dialog on first visible model')
   await frame.locator('#expand').tap()
   await frame.locator('body.full').waitFor()
+  assert(await frame.locator('#expand').isHidden())
+  assert.equal(await frame.locator('aside button:visible').count(),1)
+  assert(await frame.locator('#cad svg').isVisible())
+  assert(await frame.locator('#orbit svg').isVisible())
+  assert(await frame.locator('#draw svg').isVisible())
   assert(await frame.locator('#choose').isHidden())
   assert.match(await frame.locator('#kind').textContent(),/NURBS/)
   await frame.locator('#materials').tap()

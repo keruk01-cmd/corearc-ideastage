@@ -167,7 +167,7 @@ function mount(model){
     ink.classList.toggle('on',on)
     $('draw').setAttribute('aria-pressed',String(on))
     $('orbit').setAttribute('aria-pressed',String(!on&&!material))
-    $('draw').textContent=!on&&strokes.length?'스케치 •':'스케치'
+    $('draw').classList.toggle('hasInk',!on&&strokes.length>0)
     if(on&&strokes.length){
       camera.position.copy(view.position);controls.target.copy(view.target);controls.update()
     }else if(on){
@@ -344,7 +344,7 @@ function mount(model){
       a.download='IDEASTAGE-'+Date.now()+'.3dm'
       a.click()
       setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-      hint('Rhino 8 파일 준비 완료 · 다운로드가 안 되면 3DM을 누르세요.')
+      hint('Rhino 8 파일 준비 완료 · 다운로드가 안 되면 공유 아이콘을 누르세요.')
     }catch{hint('3DM 검증 또는 저장 실패 · 연결과 모델을 확인해 주세요.')}
     finally{$('cad').disabled=false}
   }
@@ -365,7 +365,7 @@ function mount(model){
       try{
         if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
           if(prepared&&navigator.userActivation?.isActive===false){
-            receipt('공유하려면 3DM을 한 번 더 눌러 주세요.',info,0)
+            receipt('공유 아이콘을 한 번 더 눌러 주세요.',info,0)
             return
           }
           await navigator.share({files:[file]})
@@ -391,7 +391,7 @@ function mount(model){
         }
         const signature=JSON.stringify(overrides)
         if(prepared?.signature!==signature){
-          $('cadLabel').textContent='준비 중…'
+          $('cad').setAttribute('aria-busy','true')
           receipt('Rhino 8 파일 생성 및 검증 중…','',0)
           const blob=await reviewArchive(model,{...overrides})
           if(signature!==JSON.stringify(overrides)){
@@ -402,7 +402,7 @@ function mount(model){
         }
         await share(prepared.blob,model.name.replace(/\.[^.]+$/,'')+'-IDEASTAGE.3dm')
       }catch{receipt('3DM 공유 실패','형상 또는 네트워크 연결을 확인한 뒤 다시 시도하세요.',0)}
-      finally{$('cad').disabled=false;$('cadLabel').textContent='3DM'}
+      finally{$('cad').disabled=false;$('cad').removeAttribute('aria-busy')}
     }
     if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
   }else if(!embedded&&new URLSearchParams(location.search).get('download')==='3dm')$('cad').click()
@@ -410,6 +410,11 @@ function mount(model){
   if(embedded)initPilot()
   let caseId
   let attachedBy,attachedPng
+  function updateAttachLabel(){
+    const label=attachedBy?'다시 첨부':'첨부'
+    $('send').setAttribute('aria-label',label)
+    $('send').title=label
+  }
   const canCopy=!!(navigator.clipboard?.write&&window.ClipboardItem)
   function copySketch(data){
     return navigator.clipboard.write([new ClipboardItem({'image/png':imageBlob(data)})])
@@ -422,7 +427,7 @@ function mount(model){
   if(embedded&&prior?.sketchId&&prior.model===activeUrl){
     attachedBy='widget'
     $('attachment').hidden=false
-    $('send').textContent='다시 첨부'
+    updateAttachLabel()
     $('thumb').alt='첨부된 스케치'
     if(prior.preview?.startsWith('data:image/png;base64,'))$('thumb').src=prior.preview
   }
@@ -464,7 +469,7 @@ function mount(model){
       $('copySketch').hidden=!canCopy
       $('thumb').src=data
       $('attachment').hidden=false
-      $('send').textContent='다시 첨부'
+      updateAttachLabel()
       mode(false)
       hint('다음 메시지에 스케치를 연결했습니다.')
       try{
@@ -496,7 +501,7 @@ function mount(model){
       }
       $('attachment').hidden=true
       $('thumb').removeAttribute('src')
-      $('send').textContent='첨부'
+      updateAttachLabel()
     }catch{hint('첨부 해제 실패 · 다시 시도하세요.')}
     finally{busy=false;paint()}
   }
@@ -742,26 +747,23 @@ function stageContext(content){
     post('ui/update-model-context',{content},id)
   })
 }
-let display='inline'
 function context(c){
   const insets=c?.safeAreaInsets||c?.safeArea?.insets
   for(const side of ['top','left','right','bottom']){
     if(Number.isFinite(insets?.[side]))root.style.setProperty('--host'+side[0].toUpperCase()+side.slice(1),insets[side]+'px')
   }
   if(c?.displayMode){
-    display=c.displayMode
+    const display=c.displayMode
     document.body.classList.toggle('inline',display==='inline')
     document.body.classList.toggle('full',display==='fullscreen')
-    $('expand').textContent=display==='fullscreen'?'축소':'확대'
+    // ChatGPT owns the fullscreen close control, including the return to inline.
+    $('expand').hidden=display==='fullscreen'
   }
 }
 if(embedded){
   document.body.classList.add('inline')
   $('expand').hidden=false
-  function requestMode(mode){
-    post('ui/request-display-mode',{mode:display===mode?'inline':mode},2)
-  }
-  $('expand').onclick=()=>requestMode('fullscreen')
+  $('expand').onclick=()=>post('ui/request-display-mode',{mode:'fullscreen'},2)
   window.addEventListener('message',e=>{
     if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
     const {method,params,id,result,error}=e.data
@@ -772,11 +774,14 @@ if(embedded){
       post('ui/notifications/size-changed',{height:410})
     }
     if(id===2){
-      if(error&&window.openai?.requestDisplayMode)window.openai.requestDisplayMode({mode:display==='fullscreen'?'inline':'fullscreen'})
-      else if(error)hint('이 환경에서는 확대를 지원하지 않습니다.')
+      if(error&&window.openai?.requestDisplayMode){
+        Promise.resolve().then(()=>window.openai.requestDisplayMode({mode:'fullscreen'}))
+          .then(reply=>context({displayMode:reply?.mode||reply?.displayMode}))
+          .catch(()=>hint('이 환경에서는 확대를 지원하지 않습니다.'))
+      }else if(error)hint('이 환경에서는 확대를 지원하지 않습니다.')
       else context({displayMode:result?.mode||result?.displayMode})
     }
-    if(id===4&&error)hint('대화의 모델 링크를 열고 3DM을 누르세요.')
+    if(id===4&&error)hint('대화의 모델 링크를 열고 공유 아이콘을 누르세요.')
     if(method==='ui/notifications/host-context-changed')context(params)
     if(method==='ui/notifications/tool-input'){toolInput=params?.arguments;receive()}
     if(method==='ui/notifications/tool-result'){
@@ -784,7 +789,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.9.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.9.1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai

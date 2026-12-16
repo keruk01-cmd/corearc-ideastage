@@ -8,44 +8,54 @@
 *{box-sizing:border-box}body{margin:0;background:#f2f2f2;color:#222;font:14px system-ui;user-select:none}
 main{height:100dvh;position:relative;overflow:hidden}body.inline main{height:410px}
 canvas{position:absolute;inset:0;touch-action:none}#ink{pointer-events:none}#ink.on{pointer-events:auto;cursor:crosshair}
-nav,aside{position:absolute;display:flex;gap:3px;padding:4px;background:#ffffffed;box-shadow:0 3px 18px #00000014;border-radius:24px}
+nav{position:absolute;display:flex;gap:3px;padding:4px;background:#ffffffed;box-shadow:0 3px 18px #00000014;border-radius:24px}
 html,body,main,canvas{overscroll-behavior:none}
 body.model{overflow:hidden}
 main{--top:max(10px,env(safe-area-inset-top),var(--hostTop,0px));--left:max(10px,env(safe-area-inset-left),var(--hostLeft,0px))}
-body.full main{--top:calc(max(52px,env(safe-area-inset-top),var(--hostTop,0px)) + 10px)}
-nav{top:var(--top);left:var(--left);flex-direction:column;border-radius:18px;max-height:calc(100% - var(--top) - var(--hostBottom,0px));overflow:auto;overscroll-behavior:contain}
-aside{right:max(10px,env(safe-area-inset-right),var(--hostRight,0px));top:var(--top)}
-nav button,aside button{padding:0 11px}
-nav button{min-width:62px;flex-shrink:0}
-#attachment{position:absolute;top:calc(var(--top) + 54px);right:max(10px,var(--hostRight,0px));width:146px;padding:5px;background:white;border-radius:14px;box-shadow:0 3px 18px #00000014;text-align:center}
+body.full main{--top:calc(max(80px,env(safe-area-inset-top),var(--hostTop,0px)) + 10px)}
+nav{top:var(--top);left:var(--left);flex-direction:column;border-radius:26px;max-height:calc(100% - var(--top) - var(--hostBottom,0px));overflow:auto;overscroll-behavior:contain}
+main{--right:max(10px,env(safe-area-inset-right),var(--hostRight,0px));--belowShare:calc(var(--top) + 56px)}
+body.inline main{--belowShare:calc(var(--top) + 114px)}
+aside{position:absolute;right:var(--right);top:var(--top);display:flex;flex-direction:column;gap:14px}
+aside button{background:#ffffffed;box-shadow:0 3px 14px #00000015;border:1px solid #00000008}
+@media(hover:hover){aside button:hover{background:#eee}}
+aside button:active{background:#171717;color:white}
+nav button,aside button{width:44px;height:44px;padding:0;flex:none;line-height:0;display:grid;place-items:center;touch-action:manipulation}
+nav button[hidden],aside button[hidden]{display:none}
+nav svg,aside svg,#resetFinish svg,#copySketch svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+#draw{position:relative}
+#draw.hasInk:after{content:"";position:absolute;right:5px;top:5px;width:6px;height:6px;border-radius:50%;background:currentColor}
+#cad[aria-busy=true] svg{display:none}
+#cad[aria-busy=true]:after{content:"";width:17px;height:17px;border:2px solid #bbb;border-top-color:currentColor;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#attachment{position:absolute;top:var(--belowShare);right:var(--right);width:146px;padding:5px;background:white;border-radius:14px;box-shadow:0 3px 18px #00000014;text-align:center}
 #attachment img{display:block;width:100%;height:86px;object-fit:contain;border-radius:10px;background:#f2f2f2}
 #attachment button{position:absolute;top:-4px;right:-4px;width:32px;line-height:32px;background:#171717;color:white;padding:0;font-size:20px}
 #attachment small{font-size:11px}body.sketch #attachment,#finishes:not([hidden])~#attachment{display:none}
-#expand{background:#171717;color:white}
-.palette{position:absolute;top:calc(var(--top) + 58px);left:calc(var(--left) + 88px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px;background:#fffe;border-radius:16px;box-shadow:0 3px 18px #00000014;max-width:calc(100% - 122px)}
+.palette{position:absolute;top:var(--belowShare);left:calc(var(--left) + 88px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px;background:#fffe;border-radius:16px;box-shadow:0 3px 18px #00000014;max-width:calc(100% - 122px)}
 .palette button{padding:0 10px}.palette input{width:44px;padding:2px;height:38px;touch-action:none}
 #width{width:84px}#weight{width:23px;text-align:center}
 #finish,#part{max-width:150px;font:600 14px system-ui;border:none;background:#eee;border-radius:12px;padding:9px}
-#finishes{max-width:min(360px,calc(100% - 106px))}#finishes select{min-width:0}#notice{width:max-content;max-width:85%;text-align:center}#undo,#send{display:none}body.sketch #undo,body.sketch #send:not([hidden]){display:block}
-body.sketch #draw{max-width:76px}
+#finishes{max-width:min(360px,calc(100% - 106px))}#finishes select{min-width:0}#notice{width:max-content;max-width:85%;text-align:center}body:not(.sketch) #send{display:none}
 body.full #hint{top:calc(var(--top) + 120px);bottom:auto;max-width:60%}
 @media(max-height:545px),(max-width:470px){
-nav button,aside button,.palette button{line-height:36px;padding:0 8px}
+.palette button{line-height:36px;padding:0 8px}
 .palette{left:calc(var(--left) + 76px);max-width:calc(100% - 100px)}
 #width{width:65px}#float{display:none}
 }
-@media(max-height:480px){body.full main{--top:max(40px,var(--hostTop,0px))}nav{max-height:calc(100dvh - var(--top) - 102px);overflow:auto}}
+@media(max-height:480px){body.full main{--top:max(56px,var(--hostTop,0px))}nav{max-height:calc(100dvh - var(--top) - 102px);overflow:auto}}
 button,a{font:600 13px system-ui;border:0;white-space:nowrap;padding:0 clamp(9px,2vw,16px);border-radius:22px;background:none;color:inherit;line-height:42px;text-decoration:none;cursor:pointer}
-button:hover,a:hover{background:#0001}button[aria-pressed=true]{background:#161616;color:white}#draw[aria-pressed=true]{background:#111111}
+@media(hover:hover){button:hover,a:hover{background:#0001}}button[aria-pressed=true]{background:#161616;color:white}#draw[aria-pressed=true]{background:#111111}
 button:disabled{opacity:.35;cursor:default}output{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:90%;text-align:center;pointer-events:none}
 [hidden]{display:none}#hint{top:auto;bottom:68px;font-size:12px;width:max-content;max-width:96%;background:#fff;padding:5px 10px;border-radius:12px}
 #setup{position:absolute;inset:0;overflow:auto;padding:8vh 24px 36px;user-select:text;z-index:2}
 #choose{background:#171717;color:white}
-#kind{position:absolute;right:var(--left);top:calc(var(--top) + 53px);color:#555555;font-size:11px;pointer-events:none}
-#receipt{position:absolute;right:var(--left);top:calc(var(--top) + 51px);background:#fff;border-radius:15px;box-shadow:0 4px 18px #0002;padding:10px 36px 10px 12px;max-width:min(280px,74%);font-size:13px;overflow-wrap:anywhere;z-index:3}
+#kind{position:absolute;right:var(--right);top:var(--belowShare);color:#555555;font-size:11px;pointer-events:none}
+#receipt{position:absolute;right:var(--right);top:var(--belowShare);background:#fff;border-radius:15px;box-shadow:0 4px 18px #0002;padding:10px 36px 10px 12px;max-width:min(280px,74%);font-size:13px;overflow-wrap:anywhere;z-index:3}
 #receipt button{position:absolute;top:3px;right:3px;line-height:30px;padding:0 9px;font-size:17px}
 #receipt small{display:block;margin-top:4px}
-#finishes{width:238px;max-height:calc(100% - var(--top) - 82px - var(--hostBottom,0px));overflow:auto;overscroll-behavior:contain;gap:5px;padding:8px}
+#finishes{width:238px;max-height:calc(100% - var(--belowShare) - 16px - var(--hostBottom,0px));overflow:auto;overscroll-behavior:contain;gap:5px;padding:8px}
 #part{max-width:none;width:100%;color:#151515;background:#eeeeee}
 #finish{flex:1}#finishes #tint{width:36px;border-radius:9px}
 #finishes #resetFinish{padding:0 6px;font-size:12px}
@@ -73,7 +83,7 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 #pens{position:absolute;left:var(--left);bottom:max(12px,env(safe-area-inset-bottom),var(--hostBottom,0px));display:flex;gap:2px;padding:3px;background:#fffffff5;box-shadow:0 2px 12px #0002;border-radius:24px}
 #pens[hidden],#pens [hidden],body.sketch #materials,body.sketch #home,body.sketch #studySettings,body.sketch #kind{display:none}
 #pens button{padding:0;width:40px;height:40px;line-height:0;display:grid;place-items:center}
-#pens svg,#cad svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px}
+#pens svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px}
 #pens #penToggle{position:relative}
 #penSettings{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;align-items:center;gap:10px;padding:5px 12px 5px 6px;border-radius:22px;background:white;box-shadow:0 2px 12px #0002}
 #penSettings #color{padding:4px;border-radius:50%;width:36px;height:36px;background:#eee}
@@ -81,8 +91,8 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 #penSettings #width{width:104px;height:36px;padding:0;accent-color:#161616;touch-action:none}
 #weight{font:600 12px system-ui;font-variant-numeric:tabular-nums}
 #send{background:#151515;color:white}
-#cad{display:flex;align-items:center;gap:5px}
-#cad svg{width:16px;height:16px}
+#resetFinish{display:grid;place-items:center;min-width:34px;height:36px}
+#resetFinish svg,#copySketch svg{width:18px;height:18px}
 #studySettings{position:absolute;left:var(--left);bottom:max(8px,var(--hostBottom,0px));font:500 11px system-ui;background:#fffd;min-height:34px;color:#444}
 #policy{width:min(344px,92%);max-height:90%;border:1px solid #0001;border-radius:18px;padding:22px;color:#111;background:white;box-shadow:0 12px 60px #0002;overscroll-behavior:contain}
 #policy h2{font:650 15px/1.3 system-ui;letter-spacing:-.035em;margin:0 28px 13px 0;outline:none}
@@ -91,7 +101,7 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 #policy #consent{margin-top:8px;display:block;width:100%;background:#111;color:white;letter-spacing:.05em;font-size:12px}
 #closePolicy{position:absolute;top:7px;right:6px;width:44px;height:44px;line-height:44px;font:400 22px system-ui;padding:0}
 #pilotInfo:empty{display:none}
-#attachment #copySketch{position:static;width:100%;height:30px;line-height:30px;font-size:11px;padding:0;margin-top:3px;background:#f1f1f1;color:#222;border-radius:9px}
+#attachment #copySketch{position:static;width:100%;height:36px;line-height:0;font-size:11px;padding:0;margin-top:3px;background:#f1f1f1;color:#222;border-radius:9px}
 #loadingPanel{position:absolute;inset:0;pointer-events:none;display:grid;place-content:center;justify-items:center;padding:20px;text-align:center;color:#151515;background:radial-gradient(ellipse at center,#ffffff 12%,#f5f5f5 84%)}
 #loadingPanel:has(#status[hidden]),#loadingPanel[hidden]{display:none}
 #loadingPanel:before{content:"";position:absolute;inset:0;background:radial-gradient(#00000020 .85px,transparent 1px) center/18px 18px;mask-image:radial-gradient(ellipse at 50% 44%,#000 5%,transparent 72%)}
@@ -150,18 +160,27 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 </div>
 <output hidden id="hint"></output>
 <section id="receipt" role="status" hidden><strong id="progress"></strong><small id="detail"></small><button id="dismiss" aria-label="저장 안내 닫기">×</button></section>
-<aside hidden><button id="expand" hidden>확대</button><button id="cad" aria-label="3DM 공유" title="3DM 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M7 11H4v10h16V11h-3"/></svg><span id="cadLabel">3DM</span></button></aside>
-<nav hidden><button id="orbit" aria-pressed="true">회전</button><button id="draw" aria-pressed="false">스케치</button><button id="materials" aria-pressed="false">재질</button><button id="home">전체 보기</button><button id="send" hidden>첨부</button></nav>
+<aside hidden aria-label="화면과 공유">
+<button id="expand" aria-label="확대" title="확대" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg></button>
+<button id="cad" aria-label="3DM 공유" title="3DM 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M7 11H4v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8h-3"/></svg></button>
+</aside>
+<nav hidden aria-label="모델 도구">
+<button id="orbit" aria-label="회전" title="회전" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5H7l1.8-3h6.4l1.8 3h2.5a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9a2.5 2.5 0 0 1 2.5-2.5Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id="draw" aria-label="스케치" title="스케치" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l2-9 9-5 3 3-5 9-9 2Zm0 0 5.5-5.5M13 6l3.5-3.5a1.5 1.5 0 0 1 2 0l3 3a1.5 1.5 0 0 1 0 2L18 11Z"/><circle cx="9.5" cy="14.5" r="1.2"/></svg></button>
+<button id="materials" aria-label="재질" title="재질" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c2 0 2.7-1.9 1.6-3.5-1.4-2.2.1-4 2.6-4h2.1c2.4 0 3.7-1.7 3.7-4C22 5.8 17.4 2 12 2Z"/><g fill="currentColor" stroke="none"><circle cx="6.5" cy="13" r="1.4"/><circle cx="8" cy="8.5" r="1.4"/><circle cx="12.5" cy="6.5" r="1.4"/><circle cx="17" cy="8.5" r="1.4"/></g></svg></button>
+<button id="home" aria-label="전체 보기" title="전체 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M7 9.5 12 7l5 2.5v5L12 17l-5-2.5ZM7 9.5l5 2.5 5-2.5M12 12v5"/></svg></button>
+<button id="send" aria-label="첨부" title="첨부" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20.5 11.5-8.7 8.7a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8-8"/></svg></button>
+</nav>
 <div id="pens" hidden>
-<button id="penToggle" aria-label="펜 색상과 굵기" aria-controls="penSettings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
-<button id="erase" aria-label="지우개" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8zM9 8l9 9M12 20h9"/></svg></button>
-<button id="undo" aria-label="실행 취소" disabled><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 6 6v3"/></svg></button>
+<button id="penToggle" aria-label="펜 색상과 굵기" title="펜 색상과 굵기" aria-controls="penSettings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
+<button id="erase" aria-label="지우개" title="지우개" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8zM9 8l9 9M12 20h9"/></svg></button>
+<button id="undo" aria-label="실행 취소" title="실행 취소" disabled><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 6 6v3"/></svg></button>
 <div id="penSettings" hidden>
 <input type="color" id="color" value="#e7391e" aria-label="펜 색상">
 <input type="range" id="width" min="1" max="18" value="3" aria-label="선 굵기"><span id="weight">3</span>
 </div></div>
 <button id="studySettings" lang="en" hidden>Study settings</button>
-<div id="finishes" class="palette" hidden><select id="part" aria-label="부재 선택"></select><select id="finish" aria-label="적용할 재질"></select><input type="color" id="tint" aria-label="재질 색상"><button id="resetFinish">복원</button>
+<div id="finishes" class="palette" hidden><select id="part" aria-label="부재 선택"></select><select id="finish" aria-label="적용할 재질"></select><input type="color" id="tint" aria-label="재질 색상"><button id="resetFinish" aria-label="재질 복원" title="재질 복원"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
 <details id="surfaceControls"><summary>투명도 · 광택 · 질감</summary>
 <label>투명도<input id="transparency" type="range" min="0" max="100"><span></span></label>
 <label>광택<input id="gloss" type="range" min="0" max="100"><span></span></label>
@@ -170,7 +189,7 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 <small id="kind"></small>
 <section hidden id="attachment" aria-label="채팅에 첨부한 스케치">
 <img id="thumb" alt="첨부된 스케치"><button id="remove" aria-label="스케치 첨부 해제">×</button>
-<small>다음 메시지용 스케치</small><button id="copySketch" hidden>채팅에 붙여넣기용 복사</button></section>
+<small>다음 메시지용 스케치</small><button id="copySketch" aria-label="채팅에 붙여넣기용 복사" title="채팅에 붙여넣기용 복사" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg></button></section>
 <dialog id="policy" lang="en" aria-labelledby="policyTitle">
 <button id="closePolicy" aria-label="Close">×</button>
 <h2 id="policyTitle" tabindex="-1" autofocus>IDEASTAGE Usage Study</h2>
