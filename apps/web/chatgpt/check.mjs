@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import {unzipSync} from 'three/addons/libs/fflate.module.js'
 import {PerspectiveCamera,Vector3,Raycaster} from 'three'
 import {projections} from './camera.mjs'
+import {widgetResult} from './widget-result.mjs'
 import initRhino from 'rhino3dm'
 import {sampled,planarTrim} from './display-geometry.mjs'
 import {createHash,randomBytes} from 'node:crypto'
@@ -141,15 +142,32 @@ try{
      await pen.send('Input.dispatchMouseEvent',{type,x:251,y:414,pointerType:'pen',button:'left',buttons:type==='mousePressed'?1:0,clickCount:1})
  }
  await penTap();await penTap()
- assert.equal(await page.locator('#activeTool').innerText(),'지우개')
- assert(await page.locator('#undo').isDisabled())
+ assert.equal(await page.locator('#activeTool').innerText(),'펜')
+ // Sample a copy so repeated pixel reads do not change the drawing canvas's
+ // rendering backend before the byte-for-byte reload test below.
+ const hasDot=()=>page.locator('#ink').evaluate(c=>{
+   const sample=document.createElement('canvas').getContext('2d')
+   sample.drawImage(c,251,414,1,1,0,0,1,1)
+   return sample.getImageData(0,0,1,1).data[3]>0
+ })
+ assert(await hasDot())
+ await page.click('#erase')
  await page.screenshot({path:'dist/eraser-options.png'})
  await page.locator('#pens').waitFor({state:'hidden',timeout:2900})
  assert(await page.locator('#activeTool').isVisible())
  await penTap();await penTap()
- assert.equal(await page.locator('#activeTool').innerText(),'펜')
+ assert.equal(await page.locator('#activeTool').innerText(),'지우개')
+ assert(await page.locator('#pens').isHidden())
+ assert(!await hasDot())
+ for(const visible of [false,true,true,false]){
+   await page.click('#undo')
+   assert.equal(await hasDot(),visible)
+ }
  assert(await page.locator('#undo').isDisabled())
- console.log('PASS tool popovers, idle hide, visible tool and pen-tip double tap without stray dots')
+ await page.click('#draw')
+ await page.click('#penToggle')
+ assert.equal(await page.locator('#activeTool').innerText(),'펜')
+ console.log('PASS repeated pen and eraser taps keep the active tool and each stroke can be undone')
  await page.mouse.move(180,330);await page.mouse.down();await page.mouse.move(340,260,{steps:12});await page.mouse.up()
  const ink=()=>page.locator('#ink').evaluate(c=>c.toDataURL())
  const marked=await ink()
@@ -448,6 +466,70 @@ try{
  assert(await intro.locator('#retry').isVisible())
  await expectCode(direct(Buffer.from('3D Geometry File Format invalid')),'M01')
  console.log('PASS signed-byte mismatch, invalid input, relay capacity and unreadable archive diagnostics')
+ // Old cards can have an expired relay even though the host still has a
+ // usable private result or can refresh the original file reference.
+ {
+   const endpoint='https://corearc.kr/api/ideastage-mcp'
+   const data={fileId:'file_test',fileName:'test.3dm'}
+   const envelope={structuredContent:data,_meta:shown._meta}
+   for(const key of ['mcp_tool_result','call_tool_result']){
+     const host={toolResponseMetadata:{[key]:envelope}}
+     assert.equal(widgetResult(host,'file_test').meta,shown._meta)
+     assert(!widgetResult(host,'unrelated').meta)
+   }
+   let relayCalls=0
+   await page.route(endpoint,route=>{
+     relayCalls++
+     return route.fulfill({headers,status:route.request().postData()==='expired-origin'?403:410})
+   })
+   const oldCard=relayTicket=>({structuredContent:data,_meta:{relayTicket}})
+   await expectCode(oldCard('expired-origin'),'T04')
+   assert(await intro.locator('#retry').isVisible()&&await intro.locator('#askOriginal').isVisible())
+   await intro.locator('#status').evaluate(()=>{
+     window.openai={getFileDownloadUrl:async({fileId})=>({downloadUrl:fileId==='file_test'?'https://files.openai.com/model':''})}
+     window.dispatchEvent(new Event('openai:set_globals'))
+   })
+   await intro.locator('#orbit').waitFor()
+   await expectCode(oldCard('expired-ticket'),'T11')
+   assert(await intro.locator('#retry').isVisible()&&await intro.locator('#askOriginal').isVisible())
+   await intro.locator('main').screenshot({path:'dist/recover-expired.png'})
+   await intro.locator('#status').evaluate((_,envelope)=>{
+     window.openai={toolResponseMetadata:{status:'complete',mcp_tool_result:envelope}}
+     window.dispatchEvent(new Event('openai:set_globals'))
+   },envelope)
+   await intro.locator('#orbit').waitFor()
+   const restored=page.waitForEvent('download')
+   await intro.locator('#cad').click()
+   assert(bytes.equals(await readFile(await (await restored).path())))
+   assert(await page.evaluate(()=>!window.sent))
+   console.log('PASS T04 late URL refresh and T11 nested original without sending a message')
+   await idOnly()
+   await signedInput()
+   await intro.locator('#orbit').waitFor()
+   const late=oldCard('late-retention')
+   const count=relayCalls
+   await intro.locator('#orbit').evaluate((_,result)=>{
+     window.openai={toolResponseMetadata:{call_tool_result:result}}
+     window.dispatchEvent(new Event('openai:set_globals'))
+   },late)
+   await page.waitForFunction(async()=>{
+     const raw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lookup:late-retention'))
+     const key=Array.from(new Uint8Array(raw),b=>b.toString(16).padStart(2,'0')).join('')
+     const db=await new Promise(resolve=>{const op=indexedDB.open('ideastage-archives');op.onsuccess=()=>resolve(op.result)})
+     const req=db.transaction('encrypted').objectStore('encrypted').get(key)
+     db.close()
+     return new Promise(resolve=>{req.onsuccess=()=>resolve(!!req.result)})
+   })
+   await page.setContent('<iframe width="460" height="440"></iframe>')
+   await mountWidget(late)
+   await intro.locator('#orbit').waitFor()
+   assert.equal(relayCalls,count)
+   const cached=page.waitForEvent('download')
+   await intro.locator('#cad').click()
+   assert(bytes.equals(await readFile(await (await cached).path())))
+   await page.unroute(endpoint)
+   console.log('PASS late matching private ticket preserves the validated original across card reloads')
+ }
  await page.setContent('<iframe width="460" height="440"></iframe>')
  await mountWidget(result,true)
  const frame=page.frameLocator('iframe')

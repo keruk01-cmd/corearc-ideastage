@@ -56,7 +56,7 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-d45d8de481c7.html'
+const oldUri='ui://ideastage/model-166f593f5101.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -143,9 +143,26 @@ try{
   assert.equal(await frame.locator('#activeTool').innerText(),'지우개')
   await frame.locator('#pens').waitFor({state:'hidden',timeout:3500})
   assert(await frame.locator('#activeTool').isVisible())
+  const tipTwice=async()=>{
+    for(let i=0;i<2;i++)for(const type of ['mousePressed','mouseReleased']){
+      await touch.send('Input.dispatchMouseEvent',{type,x:260,y:360,pointerType:'pen',button:'left',buttons:type==='mousePressed'?1:0,clickCount:1})
+    }
+  }
+  await tipTwice()
+  assert.equal(await frame.locator('#activeTool').innerText(),'지우개')
+  assert(await frame.locator('#pens').isHidden())
+  await frame.locator('#undo').tap()
+  await frame.locator('#undo').tap()
+  assert(await frame.locator('#undo').isDisabled())
   await frame.locator('#draw').tap()
   await frame.locator('#penToggle').tap()
+  await tipTwice()
   assert.equal(await frame.locator('#activeTool').innerText(),'펜')
+  await frame.locator('#undo').tap()
+  assert(await frame.locator('#undo').isEnabled())
+  await frame.locator('#undo').tap()
+  assert(await frame.locator('#undo').isDisabled())
+  console.log('PASS live widget keeps pen and eraser selections on repeated pen taps')
   console.log('PASS live camera choices, idle menus and persistent sketch tool')
   await gesture('touchStart',220,320)
   await gesture('touchMove',320,240)
@@ -206,6 +223,34 @@ try{
     assert.equal(await frame.locator('#tint').inputValue(),'#faf9f5')
     console.log('PASS live preview from '+method+' alone')
   }
+  // Simulate an old card with no usable relay and a delayed original in the
+  // ChatGPT result envelope. No user file or real signed URL is involved.
+  await page.route(root+'/api/ideastage-mcp',route=>route.fulfill({status:410,headers:{'access-control-allow-origin':'*'}}))
+  await page.evaluate(html=>{
+    const frame=document.createElement('iframe')
+    frame.style='width:480px;height:620px'
+    document.body.replaceChildren(frame)
+    window.onmessage=e=>{
+      if(e.source!==frame.contentWindow)return
+      const send=payload=>frame.contentWindow.postMessage({jsonrpc:'2.0',...payload},'*')
+      if(e.data.method==='ui/initialize')send({id:1,result:{hostCapabilities:{message:{}}}})
+      if(e.data.method==='ui/notifications/initialized')send({method:'ui/notifications/tool-result',
+        params:{structuredContent:{fileId:'fixture'},_meta:{relayTicket:'expired'}}})
+      if(e.data.method==='ui/message')window.sent=true
+    }
+    frame.srcdoc=html
+  },html)
+  await frame.getByText(/\[T11\]/).waitFor()
+  assert(await frame.locator('#askOriginal').isVisible())
+  await frame.locator('#status').evaluate((_,meta)=>{
+    window.openai={toolResponseMetadata:{mcp_tool_result:{structuredContent:{fileId:'fixture'},_meta:meta}}}
+    window.dispatchEvent(new Event('openai:set_globals'))
+  },inline._meta)
+  await frame.locator('#orbit').waitFor()
+  assert(await frame.locator('#recovery').isHidden())
+  assert(!await page.evaluate(()=>window.sent))
+  await page.unroute(root+'/api/ideastage-mcp')
+  console.log('PASS production widget recovers a simulated T11 from a nested result in the same card')
   await page.goto(root+'/ideastage/view')
   await page.waitForSelector('#choose')
   await page.screenshot({path:'dist/installation.png'})

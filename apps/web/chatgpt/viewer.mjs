@@ -2,6 +2,7 @@ import * as T from 'three'
 import {initPilot,pilotSample,submitSample,removeSample} from './pilot.mjs'
 import {download,shareArchive} from './file-share.mjs'
 import {remember,restore} from './retained.mjs'
+import {widgetResult} from './widget-result.mjs'
 import {downloadOriginal,inlineOriginal} from './transfer.mjs'
 import {fail,known,ReviewError} from './diagnostics.mjs'
 import {studio,relief,selection} from './finishes.mjs'
@@ -201,7 +202,6 @@ function mount(model){
   }
   function mode(on,material=false){
     hideTools()
-    lastTap=null
     if(applying&&!material){highlight([]);render()}
     applying=material
     $('materials').setAttribute('aria-pressed',String(material))
@@ -227,7 +227,6 @@ function mount(model){
   $('draw').onclick=()=>{mode(true);tools('pens')}
   $('home').onclick=()=>{mode(false);home()}
   $('width').oninput=()=>{erase(false);$('weight').textContent=$('width').value}
-  let lastTap=null
   const drawIcon=$('draw').querySelector('svg'),nib=drawIcon.innerHTML
   function erase(on){
     erasing=on
@@ -360,15 +359,11 @@ function mount(model){
       mode(true)
     }
   }catch{}
-  $('undo').onclick=()=>{if(pointer===undefined){lastTap=null;strokes.pop();paint();persist()}}
-  // This is a pen-tip gesture on the canvas, not a UIKit barrel-tap event.
-  let tap
+  $('undo').onclick=()=>{if(pointer===undefined){strokes.pop();paint();persist()}}
   const point=e=>[(e.offsetX-w/2)/h,(e.offsetY-h/2)/h]
-  const near=(a,e)=>Math.hypot(a.x-e.clientX,a.y-e.clientY)<=6
   ink.onpointerdown=e=>{
     if(pointer!==undefined||e.button!==0)return
     penSettings(false)
-    tap=e.pointerType==='pen'?{x:e.clientX,y:e.clientY,time:e.timeStamp,erase:erasing}:null
     ink.setPointerCapture(pointer=e.pointerId)
     const [x,y]=point(e)
     const size=Number($('width').value)
@@ -377,20 +372,8 @@ function mount(model){
   }
   ink.onpointermove=e=>{
     if(pointer!==e.pointerId)return
-    if(tap&&!near(tap,e))tap=null
     strokes.at(-1).points.push(point(e));paint()
   }
-  ink.onpointerup=e=>{
-    if(pointer!==e.pointerId)return
-    if(tap&&near(tap,e)&&e.timeStamp-tap.time<200){
-      if(lastTap&&lastTap.erase===erasing&&tap.time-lastTap.end<330&&near(lastTap,e)){
-        strokes.splice(-2)
-        lastTap=null
-        erase(!erasing);tools('pens');paint()
-      }else lastTap={...tap,end:e.timeStamp}
-    }else lastTap=null
-  }
-  ink.onpointercancel=()=>{lastTap=null}
   ink.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=undefined;persist()}}
   function snapshot(){
     if(strokes.length)mode(true)
@@ -568,9 +551,9 @@ function show(url){
     $('status').textContent='모델을 열 수 없습니다. 링크와 WebGL 지원 여부를 확인해 주세요.'
   }
 }
-let lastSource,toolInput,lastResult,lastMeta,pending,cancelTransfer
-let canDownload=false,canMessage=false,requestedRetry=false
-const requestText='방금 만든 3DM 원본을 새 파일 참조로 IDEASTAGE에서 다시 열어줘.'
+let lastSource,toolInput,lastResult,lastMeta,pending,cancelTransfer,awaitingTicket
+let canDownload=false,canMessage=false,requestedRetry=false,waitingForRefresh=false
+const requestText='이 카드의 3DM 원본을 새 파일 참조로 IDEASTAGE에서 다시 열어줘. 원본을 찾을 수 없으면 새로 만들지 말고 알려줘.'
 function progress(label,done=0,total=0){
   const bar=$('loadBar')
   bar.hidden=false
@@ -616,17 +599,17 @@ function report(code){
     S01:'다른 앱을 닫고 다시 연결해 주세요.',
     S02:'이전 카드에 중계 정보가 없습니다. 같은 대화에서 원본을 다시 열어 달라고 요청해 주세요.',
     T02:'이 대화에서 “방금 만든 3DM을 IDEASTAGE로 다시 열어줘”라고 요청해 주세요.',
-    T11:'이전 연결은 재사용할 수 없습니다. 같은 대화에서 원본을 다시 열어 달라고 요청해 주세요.',
     S03:'이 대화에서 원본 3DM으로 다시 열어 달라고 요청해 주세요.',
     M:'이 코드를 알려 주고 같은 대화에서 모델 수정을 요청해 주세요.',
     T:'계속되면 이 대화에서 같은 3DM을 다시 연결해 달라고 요청해 주세요.',
     V:'계속되면 화면에 표시된 오류 코드를 알려 주세요.'
   }
   $('remedy').textContent=remedy[code]||remedy[code[0]]
-  if((requestedRetry||code==='T11')&&['T01','T02','T04','T08','T10','T11','T13','T14','S02'].includes(code)){
+  const expired=code==='T04'||code==='T11'
+  if(expired||requestedRetry&&['T01','T02','T08','T10','T13','T14','S02'].includes(code)){
     $('remedy').textContent='“'+requestText+'”'
     if(canMessage||typeof window.openai?.sendFollowUpMessage==='function'){
-      $('retry').hidden=true
+      $('retry').hidden=!expired||!reconnect
       $('recovery').hidden=$('askOriginal').hidden=false
     }
   }
@@ -669,6 +652,7 @@ async function resolveFile(source){
 }
 async function openFile(source){
   if(activeUrl||loading||!source)return
+  waitingForRefresh=false
   lastSource=source
   loading=true
   $('choose').disabled=true
@@ -678,8 +662,8 @@ async function openFile(source){
   $('status').hidden=false
   progress('원본 연결 중')
   try{
-    const ticket=embedded&&!source.fileBytes&&source.relayTicket
-    const saved=ticket&&await restore(ticket)
+    const ticket=embedded&&source.relayTicket
+    const saved=ticket&&!source.fileBytes&&await restore(ticket)
     if(pending)return
     const file=saved?.blob||await resolveFile(source)
     if(pending)return
@@ -693,11 +677,17 @@ async function openFile(source){
     activeUrl='sha256:'+model.key
     mount(model)
     if(ticket&&!saved)void remember(ticket,file,model.key)
+    if(embedded&&!ticket&&source.fileId)awaitingTicket={fileId:source.fileId,file,hash:model.key}
+    if(pending)retainLateTicket(pending.fileId,pending)
     lastSource=lastResult=lastMeta=toolInput=null
   }catch(e){
     activeUrl=null
     const memory=/out of memory|cannot enlarge memory|array buffer allocation failed/i.test(e?.message)
-    if(!pending)report(e instanceof ReviewError?e.code:memory?'S01':stage)
+    if(!pending){
+      const code=e instanceof ReviewError?e.code:memory?'S01':stage
+      waitingForRefresh=!!source.fileId&&['T04','T11','T01'].includes(code)&&typeof window.openai?.getFileDownloadUrl!=='function'
+      report(code)
+    }
   }finally{
     loading=false
     $('choose').disabled=false
@@ -707,9 +697,7 @@ async function openFile(source){
 $('retry').onclick=()=>{
   requestedRetry=true
   const host=window.openai
-  const result=host?.toolOutput
-  const data=result?.structuredContent||result
-  const meta=host?.toolResponseMetadata||result?._meta
+  const {data,meta}=widgetResult(host,lastSource?.fileId)
   const input=host?.toolInput?.file
   if((meta?.fileBytes||meta?.relayTicket)&&(!data?.fileId||data.fileId===lastSource?.fileId))return receive(data,meta)
   if(input?.file_id===lastSource?.fileId&&input?.download_url)lastSource.url=input.download_url
@@ -745,8 +733,17 @@ $('askOriginal').onclick=async()=>{
 }
 $('choose').onclick=()=>$('file').click()
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+// Input can open the model before the private result arrives. Keep the
+// validated original only when the late ticket belongs to that same file.
+function retainLateTicket(fileId,meta){
+  if(awaitingTicket&&fileId===awaitingTicket.fileId&&typeof meta?.relayTicket==='string'&&meta.relayTicket&&
+     (!meta.sha256||meta.sha256===awaitingTicket.hash)){
+    void remember(meta.relayTicket,awaitingTicket.file,awaitingTicket.hash)
+    awaitingTicket=null
+  }
+}
 function receive(data,meta){
-  if(activeUrl)return
+  if(activeUrl)return retainLateTicket(data?.fileId,meta)
   if(data?.errorCode){if(!loading)report(known(data.errorCode)?data.errorCode:'T07');return}
   if(data?.fileId&&lastResult?.fileId&&data.fileId!==lastResult.fileId)lastMeta=null
   if(data)lastResult=data
@@ -845,24 +842,29 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.11.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.11.2'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai
     context(host)
     if(host?.toolInput)toolInput=host.toolInput
-    const result=host?.toolOutput
-    if(host?.toolInput||result||host?.toolResponseMetadata)
-      receive(result?.structuredContent||result,host?.toolResponseMetadata||result?._meta)
+    const {data,meta}=widgetResult(host,awaitingTicket?.fileId||lastSource?.fileId)
+    if(host?.toolInput||data||meta)receive(data,meta)
+    if(waitingForRefresh&&typeof window.openai?.getFileDownloadUrl==='function')openFile(lastSource)
   }
   window.addEventListener('openai:set_globals',legacy);legacy()
   for(const delay of [250,1200,3500,6500,12000,24000])setTimeout(()=>{
     const host=window.openai
-    const freshMeta=host?.toolResponseMetadata||host?.toolOutput?._meta
+    const {data,meta:freshMeta}=widgetResult(host,awaitingTicket?.fileId||lastSource?.fileId)
+    if(activeUrl){
+      if(awaitingTicket&&freshMeta?.relayTicket)receive(data,freshMeta)
+      return
+    }
     const newerBytes=freshMeta?.fileBytes||freshMeta?.relayTicket&&freshMeta.relayTicket!==lastSource?.relayTicket
     const input=host?.toolInput?.file
     const newerLink=input?.file_id===lastSource?.fileId&&input?.download_url&&input.download_url!==lastSource?.url
-    if(!activeUrl&&(!lastSource||!lastSource.fileBytes&&(newerBytes||newerLink)))legacy()
+    if(!lastSource||!lastSource.fileBytes&&(newerBytes||newerLink))legacy()
+    else if(waitingForRefresh&&typeof host?.getFileDownloadUrl==='function')openFile(lastSource)
   },delay)
   setTimeout(()=>{if(!activeUrl&&!loading&&!lastSource&&!$('status').textContent.startsWith('['))report('T08')},30000)
 }else{

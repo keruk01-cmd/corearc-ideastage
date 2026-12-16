@@ -141,10 +141,12 @@ body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spac
 #loadingPanel.problem #status b{display:block;font:600 12px/1.7 ui-monospace,monospace;color:#444444;margin-bottom:5px;letter-spacing:.045em}
 #remedy{display:block;margin-top:7px;max-width:30em;font-size:13px;line-height:1.55;word-break:keep-all;color:#555555}
 #remedy:empty{display:none}
-#recovery{margin-top:18px;pointer-events:auto}
+#recovery{margin-top:14px;pointer-events:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#recovery[hidden]{display:none}
 #recovery button{display:flex;align-items:center;gap:7px;background:#161616;color:#fff;border-radius:14px;padding:0 19px;min-height:44px;font-size:14px}
 #recovery svg{width:16px;height:16px}
 #recovery button[hidden]{display:none}
+#recovery #askOriginal:not([hidden])~#retry{background:#fff;color:#161616;border:1px solid #ddd}
 @media(prefers-reduced-motion:reduce){#loadMark path,#loadBar:indeterminate{animation:none}}
 </style>
 <main>
