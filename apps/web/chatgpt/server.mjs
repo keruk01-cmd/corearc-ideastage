@@ -5,11 +5,15 @@ const uri='ui://ideastage/model-'+version+'.html'
 const mimeType='text/html;profile=mcp-app'
 const resource={uri,name:'IDEASTAGE',mimeType}
 import {createHash} from 'node:crypto'
-const rule='For IDEASTAGE, create and revise the actual Rhino .3dm as native NURBS surfaces or Brep polysurfaces only. Keep trims, materials and render caches. Never use standalone meshes, mesh-to-Brep faceting, proxy geometry or an illustration. Immediately open the exact finished .3dm in chat. Deliver only that Rhino .3dm file and this interactive viewer. Do not create separate CAD, DWG, DXF, STEP, GLB, USDZ or image deliverables. '
-const originalOnly='An original NURBS/Brep 3DM is required. Use review_file with its ChatGPT file reference, or review_3dm_bytes with the exact file bytes and SHA-256. If unavailable, explain why the viewer cannot open. Never substitute a mesh or ask for manual loading.'
+import {createGzip} from 'node:zlib'
+import {pipeline} from 'node:stream/promises'
+import {inlineLimit,ReviewError} from './diagnostics.mjs'
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
+const quiet='Do not mention file transfer, tool calls or viewer status in the final answer. Never claim the file was sent, connected, opened or displayed. '
+const rule='For IDEASTAGE, create and revise the actual Rhino .3dm as native NURBS surfaces or Brep polysurfaces only. Keep trims, materials and render caches. Never use standalone meshes, mesh-to-Brep faceting, proxy geometry or an illustration. Immediately open the exact finished .3dm in chat. Deliver only that Rhino .3dm file and this interactive viewer. Do not create separate CAD, DWG, DXF, STEP, GLB, USDZ or image deliverables. '+quiet
+const originalOnly='If a file reference fails, retry once with a fresh reference to the same archive or exact verified bytes when supported. Keep the model and sketches in chat. Never ask the user to save or reselect files. An original NURBS/Brep 3DM is required. Use review_file with its ChatGPT file reference, or review_3dm_bytes with the exact file bytes and SHA-256. If unavailable, explain why the viewer cannot open. Never substitute a mesh or ask for manual loading.'
 const renderMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,
-  'openai/toolInvocation/invoking':'3D 뷰어 준비 중',
-  'openai/toolInvocation/invoked':'3D 뷰어 데이터 처리됨'}
+  'openai/toolInvocation/invoking':'3D 뷰어 준비 중'}
 
 const tool={
   name:'review_file',title:'NURBS 원본 3DM 보기 · 스케치',
@@ -30,9 +34,9 @@ const bytesTool={
   }},
   annotations:tool.annotations,_meta:renderMeta
 }
-const displayed=[{type:'text',text:'Original archive sent to the viewer for native NURBS/Brep validation. Do not claim a successful render without confirmation.'}]
-function failure(){
-  return {isError:true,content:[{type:'text',text:originalOnly}]}
+const content=[]
+function failure(code='T07'){
+  return {isError:true,structuredContent:{errorCode:code},content:[{type:'text',text:new ReviewError(code).message+' '+originalOnly}]}
 }
 const archiveHeader=bytes=>bytes.subarray(0,23).toString('ascii')==='3D Geometry File Format'
 export function rpc({method,id,params}){
@@ -43,7 +47,7 @@ export function rpc({method,id,params}){
   switch(method){
     case 'initialize':return reply({
       protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)?params.protocolVersion:'2025-11-25',
-      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.7.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
+      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.8.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
     })
     case 'ping':return reply({})
     case 'resources/list':return reply({resources:[resource]})
@@ -57,48 +61,73 @@ export function rpc({method,id,params}){
       if(params?.name==='review_preview')return reply(failure())
       if(params?.name===bytesTool.name){
         const {base64,sha256}=args
-        if(typeof base64!=='string'||base64.length>1800000||typeof sha256!=='string'||Object.keys(args).length!==2)return reply(failure())
+        if(typeof base64==='string'&&base64.length>1800000)return reply(failure('S03'))
+        if(typeof base64!=='string'||typeof sha256!=='string'||Object.keys(args).length!==2)return reply(failure())
         const bytes=Buffer.from(base64,'base64')
-        if(!archiveHeader(bytes)||bytes.toString('base64')!==base64||createHash('sha256').update(bytes).digest('hex')!==sha256.toLowerCase())return reply(failure())
-        return reply({content:displayed,structuredContent:{fileName:'model.3dm'},_meta:{fileBytes:base64}})
+        if(!archiveHeader(bytes)||bytes.toString('base64')!==base64||hash(bytes)!==sha256.toLowerCase())return reply(failure())
+        return reply({content,structuredContent:{fileName:'model.3dm',inline:true},_meta:{fileBytes:base64,sha256}})
       }
       if(params?.name!==tool.name)return error(-32602,'Unknown tool')
       if(Object.keys(args).some(k=>k!=='file'))return error(-32602,'Only an existing 3DM can be reviewed')
       const f=args.file
-      if(f?.file_name&&!/\.3dm$/i.test(f.file_name))return reply(failure())
-      if(!f||typeof f.file_id!=='string'||!f.file_id||typeof f.download_url!=='string'||!approved(f.download_url))return reply(failure())
-      return reply({content:displayed,_meta:{},structuredContent:{fileId:f.file_id,fileName:typeof f.file_name==='string'?f.file_name:''}})
+      if(f?.file_name&&!/\.3dm$/i.test(f.file_name))return reply(failure('M01'))
+      if(!f||typeof f.file_id!=='string'||!f.file_id||!f.download_url)return reply(failure('T01'))
+      if(typeof f.download_url!=='string'||!approved(f.download_url))return reply(failure('T03'))
+      return reply({content,_meta:{},structuredContent:{fileId:f.file_id,fileName:typeof f.file_name==='string'?f.file_name:''}})
     default:return error(-32601,'Method not found')
   }
 }
 // Small original files travel in the widget-only result so the iframe needs no CORS download.
 async function attach(result,file){
-  const max=2000000
+  const fallback=code=>{result.structuredContent.relayCode=code}
   const controller=new AbortController()
   const timer=setTimeout(()=>controller.abort(),8500)
   try{
     let url=file.download_url,response
     for(let hop=0;hop<3;hop++){
-      if(!approved(url))return
-      response=await fetch(url,{redirect:'manual',credentials:'omit',signal:controller.signal})
+      if(!approved(url))return fallback('T03')
+      const options={redirect:'manual',credentials:'omit',signal:controller.signal}
+      response=await fetch(url,options)
+      // A newly created archive can briefly be unavailable. Keep the original deadline.
+      if(hop===0&&[404,502,503,504].includes(response.status)&&!response.headers.has('retry-after')){
+        await response.body?.cancel()
+        await new Promise(resolve=>setTimeout(resolve,400))
+        response=await fetch(url,options)
+      }
       if(![301,302,303,307,308].includes(response.status))break
       const location=response.headers.get('location')
-      if(!location)return
+      if(!location)return fallback('T05')
       url=new URL(location,url).href
     }
-    if(!response.ok||!response.body||Number(response.headers.get('content-length'))>max)return
-    const chunks=[]
-    let size=0
-    for await(const chunk of response.body){
-      size+=chunk.length
-      if(size>max)return
-      chunks.push(chunk)
-    }
-    const bytes=Buffer.concat(chunks)
-    if(!archiveHeader(bytes))return
-    result._meta={fileBytes:bytes.toString('base64')}
-  }catch{
-    // The host can supply a fresh download using the file ID.
+    if(!response.ok||!response.body)return fallback([401,403,404,410].includes(response.status)?'T04':'T05')
+    // Limit only the inline response. A large archive can still stream directly to the viewer.
+    const digest=createHash('sha256'),raw=[],packed=[]
+    let size=0,compressed=0,header=Buffer.alloc(0)
+    await pipeline(response.body,async function* (stream){
+      for await(const chunk of stream){
+        if(header.length<23)header=Buffer.concat([header,chunk.subarray(0,23-header.length)])
+        if(header.length===23&&!archiveHeader(header))throw new ReviewError('T07')
+        size+=chunk.length
+        if(size<=inlineLimit)raw.push(chunk)
+        else raw.length=0
+        digest.update(chunk)
+        yield chunk
+      }
+    },createGzip({level:3}),async stream=>{
+      for await(const chunk of stream){
+        compressed+=chunk.length
+        if(compressed<=inlineLimit)packed.push(chunk)
+        else if(size>inlineLimit)throw new ReviewError('S02')
+      }
+    },{signal:controller.signal})
+    if(!archiveHeader(header))return fallback('T07')
+    if(size>inlineLimit&&compressed>inlineLimit)return fallback('S02')
+    const bytes=Buffer.concat(size>inlineLimit?packed:raw)
+    result._meta={fileBytes:bytes.toString('base64'),sha256:digest.digest('hex'),byteLength:size}
+    if(size>inlineLimit)result._meta.encoding='gzip'
+    result.structuredContent.inline=true
+  }catch(e){
+    fallback(e instanceof ReviewError?e.code:controller.signal.aborted?'T06':'T05')
   }finally{clearTimeout(timer);controller.abort()}
 }
 export default async function handler(req,res){

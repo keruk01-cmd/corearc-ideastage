@@ -1,14 +1,13 @@
 import * as T from 'three'
 import {sampled,planarTrim} from './display-geometry.mjs'
-import {TransferError} from './transfer.mjs'
-import {inspectNative,required} from './native.mjs'
+import {digest,fail} from './diagnostics.mjs'
+import {inspectSteps} from './native.mjs'
 import initRhino from '../public/cad/rhino3dm.module.js'
 
 let runtime
 export function rhino(){
-  return runtime??=initRhino({locateFile:file=>'https://corearc.kr/ideastage/cad/'+file}).catch(()=>{runtime=null;throw new TransferError('Rhino 3DM 모듈 로딩 실패 · 네트워크와 WebAssembly 지원을 확인하세요.')})
+  return runtime??=Promise.resolve().then(()=>initRhino({locateFile:file=>'https://corearc.kr/ideastage/cad/'+file})).catch(()=>{runtime=null;fail('V01')})
 }
-const limit=64*1024*1024
 const material=(color=0xfaf9f5,opacity=1)=>new T.MeshStandardMaterial({
   color,side:T.DoubleSide,transparent:opacity<1,opacity,depthWrite:opacity===1,roughness:.8
 })
@@ -51,10 +50,12 @@ function wire(curve,color=0x454746){
   const points=Array.from({length:steps+1},(_,i)=>new T.Vector3(...curve.pointAt(a+(b-a)*i/steps)))
   return new T.Line(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color}))
 }
-async function readRhino(r,bytes,group){
+async function readRhino(r,bytes,group,progress){
+  progress('3DM 해석 중')
+  await repaint()
   let doc
-  try{doc=r.File3dm.fromByteArray(bytes)}catch{throw new TransferError('3DM 파일이 손상되었거나 지원하지 않는 형식입니다.')}
-  if(!doc)throw Error('읽을 수 없는 3DM 파일입니다.')
+  try{doc=r.File3dm.fromByteArray(bytes)}catch(e){if(e instanceof RangeError||/out of memory|cannot enlarge memory/i.test(e.message))fail('S01');fail('M01')}
+  if(!doc)fail('M01')
   let wires=0
   const images=new Map()
   let missingTexture=false
@@ -62,9 +63,19 @@ async function readRhino(r,bytes,group){
   const kinds=new Set()
   let samples=0
   try{
-    inspectNative(r,doc)
     const objects=doc.objects()
+    let next=0
+    const update=async (count,label='곡면 처리 중')=>{
+      progress(label,count,objects.count)
+      await repaint()
+      next=performance.now()+70
+    }
+    for(const count of inspectSteps(r,doc)){
+      if(performance.now()>=next)await update(count,'모델 검사 중')
+    }
+    next=0
     for(let i=0;i<objects.count;i++){
+      if(performance.now()>=next)await update(i)
       const item=objects.get(i),attr=item.attributes(),g=item.geometry()
       const add=async geometry=>{
         samples+=geometry.attributes.position.count
@@ -123,6 +134,7 @@ async function readRhino(r,bytes,group){
           {
             const faces=b.faces()
             for(let j=0;j<faces.count;j++){
+              if(performance.now()>=next)await update(i+j/faces.count)
               const face=faces.get(j)
               let mesh,one,geometry
               try{
@@ -155,20 +167,34 @@ async function readRhino(r,bytes,group){
 
       }finally{g?.delete();attr.delete();item.delete()}
     }
+    progress('곡면 처리 중',objects.count,objects.count)
   }finally{doc.delete()}
   group.userData.kind='3DM · '+([...kinds].join(' + ')||'곡면')
   return [missingTexture&&'일부 텍스처 미포함',wires&&'일부 트림 면은 모서리만 표시'].filter(Boolean).join(' · ')
 }
-export async function readOriginal(blob,name=''){
-  if(!blob.size||blob.size>limit)throw Error('64MB 이하의 원본 3DM이 필요합니다.')
-  const bytes=new Uint8Array(await blob.arrayBuffer())
-  if(!new TextDecoder().decode(bytes.slice(0,24)).startsWith('3D Geometry File Format'))throw Error(required)
-  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
-  const key=Array.from(digest,v=>v.toString(16).padStart(2,'0')).join('')
+// Give the browser time to paint before CPU-heavy Rhino calls.
+const repaint=()=>new Promise(resolve=>setTimeout(resolve,24))
+function readBytes(blob,progress){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onprogress=e=>progress('파일 읽는 중',e.loaded,blob.size)
+    reader.onload=()=>resolve(new Uint8Array(reader.result))
+    reader.onerror=()=>reject(reader.error)
+    reader.readAsArrayBuffer(blob)
+  })
+}
+export async function readOriginal(blob,name='',progress=()=>{},expectedHash){
+  if(!blob.size)fail('M01')
+  const bytes=await readBytes(blob,progress)
+  if(!new TextDecoder().decode(bytes.slice(0,24)).startsWith('3D Geometry File Format'))fail('M01')
+  progress('원본 검증 중')
+  const key=await digest(bytes)
+  if(expectedHash!=null&&(typeof expectedHash!=='string'||key!==expectedHash.toLowerCase()))fail('T07')
+  progress('Rhino 모듈 준비 중')
   if(!/\.3dm$/i.test(name))name='model.3dm'
   const group=new T.Group()
-  const warning=await readRhino(await rhino(),bytes,group)
+  const warning=await readRhino(await rhino(),bytes,group,progress)
   const box=new T.Box3().setFromObject(group)
-  if(box.isEmpty()||!Number.isFinite(box.getSize(new T.Vector3()).length())||box.min.equals(box.max))throw Error('이 파일에 표시할 수 있는 형상이 없습니다.')
+  if(box.isEmpty()||!Number.isFinite(box.getSize(new T.Vector3()).length())||box.min.equals(box.max))fail('M05')
   return {group,original:blob,name,key,warning}
 }

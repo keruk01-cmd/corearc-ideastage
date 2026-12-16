@@ -7,56 +7,90 @@ export function allowedFile(value){
        (u.hostname==='chatgpt.com'&&/^\/backend-api\/(files\/|estuary\/content(?:\/|$))/.test(u.pathname)))
   }catch{return false}
 }
-export class TransferError extends Error {}
+import {ReviewError,known,fail} from './diagnostics.mjs'
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function getBlob(url){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000)
+
+async function collect(stream,progress,total,verifyLength=false){
+  const chunks=[]
+  let size=0
+  const reader=stream.getReader()
   try{
-    const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:controller.signal})
-    if(!response.ok)throw new TransferError([401,403,404,410].includes(response.status)?
-      '3DM 링크가 만료됐거나 접근 권한이 없습니다.':'3DM 서버 응답 오류 · '+response.status)
-    const limit=64*1024*1024
-    if(Number(response.headers.get('content-length'))>limit)throw new TransferError('64MB 이하의 원본 3DM이 필요합니다.')
-    const file=await response.blob()
-    if(file.size>limit)throw new TransferError('64MB 이하의 원본 3DM이 필요합니다.')
-    if(!(await file.slice(0,24).text()).startsWith('3D Geometry File Format'))
-      throw new TransferError('다운로드한 데이터가 3DM 파일이 아닙니다.')
-    return file
-  }finally{clearTimeout(timer)}
-}
-export async function downloadOriginal(source,waiting){
-  let reason
-  const api=()=>window.openai?.getFileDownloadUrl
-  let used=false
-  for(const delay of [0,250,750,1400]){
-    if(delay)await pause(delay)
-    if(waiting())return
-    const urls=[]
-    if(!used&&allowedFile(source.url)){urls.push(source.url);used=true}
-    for(const fresh of [false,true]){
-      if(waiting())return
-      if(fresh){
-        if(!source.fileId||!api())continue
-        let timeout
-        try{
-          const ref=await Promise.race([
-            window.openai.getFileDownloadUrl({fileId:source.fileId}),
-            new Promise((_,reject)=>{timeout=setTimeout(reject,5000)})
-          ])
-          const url=typeof ref==='string'?ref:ref?.downloadUrl||ref?.download_url
-          if(allowedFile(url))urls.push(url)
-        }catch{}finally{clearTimeout(timeout)}
-      }
-      if(waiting())return
-      const url=urls.shift()
-      if(!url)continue
-      try{return await getBlob(url)}
-      catch(e){
-        reason=e instanceof TransferError?e:new TransferError('3DM 다운로드가 차단되었거나 연결이 끊겼습니다.')
-        if(reason.message.startsWith('64MB'))throw reason
-      }
+    while(true){
+      const {value,done}=await reader.read()
+      if(done)break
+      size+=value.byteLength
+      if(verifyLength&&size>total){reader.cancel().catch(()=>{});fail('T07')}
+      chunks.push(value)
+      progress(size,total)
     }
-    if(delay>=250&&api()&&reason)break
+    if(verifyLength&&size!==total)fail('T07')
+    return new Blob(chunks)
+  }finally{reader.releaseLock()}
+}
+export async function inlineOriginal(source,progress=()=>{}){
+  const {fileBytes,encoding,sha256}=source
+  if(typeof fileBytes!=='string'||!fileBytes)fail('T07')
+  try{
+    let blob=new Blob([Uint8Array.from(atob(fileBytes),c=>c.charCodeAt(0))])
+    if(encoding==='gzip'){
+      if(!sha256||!Number.isSafeInteger(source.byteLength)||source.byteLength<23)fail('T07')
+      if(typeof DecompressionStream!=='function')fail('V05')
+      blob=await collect(blob.stream().pipeThrough(new DecompressionStream('gzip')),progress,source.byteLength,true)
+    }else if(encoding)fail('T07')
+    return blob
+  }catch(e){
+    if(e instanceof ReviewError)throw e
+    fail('T07')
   }
-  throw reason||new TransferError('ChatGPT에서 원본 파일을 받을 수 없습니다. 이 대화에 완성된 3DM 원본을 다시 연결해 주세요.')
+}
+async function getBlob(url,signal,progress){
+  const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal})
+  if(!response.ok)fail([401,403,404,410].includes(response.status)?'T04':'T05')
+  const total=response.headers.get('content-encoding')?0:Number(response.headers.get('content-length'))
+  const file=await collect(response.body,progress,total)
+  if(!(await file.slice(0,24).text()).startsWith('3D Geometry File Format'))fail('T07')
+  return file
+}
+export async function downloadOriginal(source,signal,progress=()=>{}){
+  let reason,requested=false,rejected=false,used
+  const api=()=>window.openai?.getFileDownloadUrl
+  const attempt=async url=>{
+    if(!url||signal.aborted)return
+    if(!allowedFile(url)){rejected=true;return}
+    try{return await getBlob(url,signal,progress)}
+    catch(e){
+      if(e?.code==='S01'||e instanceof RangeError)fail('S01')
+      reason=e instanceof ReviewError?e:new ReviewError('T05')
+    }
+  }
+  for(const delay of [0,300,900,1600,1400]){
+    if(delay)await pause(delay)
+    if(signal.aborted)return
+    const input=window.openai?.toolInput?.file
+    const current=input?.file_id===source.fileId?input?.download_url:undefined
+    const candidate=allowedFile(current)?current:source.url
+    if(candidate&&candidate!==used){
+      used=candidate
+      const blob=await attempt(candidate)
+      if(blob)return blob
+    }
+    if(source.fileId&&typeof api()==='function'&&!signal.aborted){
+      requested=true
+      let timer,ref
+      try{
+        ref=await Promise.race([
+          window.openai.getFileDownloadUrl({fileId:source.fileId}),
+          new Promise((_,reject)=>{timer=setTimeout(reject,3500)})
+        ])
+      }catch{}finally{clearTimeout(timer)}
+      const blob=await attempt(typeof ref==='string'?ref:ref?.downloadUrl||ref?.download_url)
+      if(blob)return blob
+    }
+    if(delay>=900&&reason)break
+  }
+  if(reason)throw reason
+  if(rejected)fail('T03')
+  if(known(source.relayCode))fail(source.relayCode)
+  if(requested)fail('T02')
+  fail('T01')
 }

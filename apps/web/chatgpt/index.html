@@ -81,6 +81,13 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 #policy #consent{background:#202524;color:white}
 #pilotInfo{font-weight:600}
 @media(max-width:410px){#pens{gap:2px}#pens button{padding:0 5px;font-size:12px}}
+#loadingPanel{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:92%;text-align:center;pointer-events:none}
+#status{position:static;line-height:1.55;word-break:keep-all}
+#loadBar{display:block;width:min(260px,80%);height:6px;margin:12px auto;accent-color:#344741}
+#loadBar[hidden]{display:none}
+#recovery{margin-top:18px;pointer-events:auto}
+#recovery button{margin:4px;background:#242522;color:white}
+#remedy{display:block;margin:8px auto 0;max-width:32em;font-size:14px;line-height:1.5;word-break:keep-all;color:#515653}
 </style>
 <main>
 <section id="setup" hidden><article>
@@ -89,13 +96,18 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 <p id="instruction">완성된 모델을 열어 수정할 곳을 그려 보세요. 원본 파일은 그대로 유지됩니다.</p>
 <input id="file" type="file" accept=".3dm" hidden>
 <button id="choose">원본 파일 열기</button>
-<button id="library" hidden>ChatGPT 파일</button>
-<p>NURBS · Brep 원본 3DM　/　최대 64MB</p>
+<p>NURBS · Brep 원본 3DM</p>
 <small>뷰어 __BUILD_ID__ · 새 버전 자동 확인</small>
 </article></section>
 <canvas id="scene"></canvas><canvas id="ink"></canvas>
+<div id="loadingPanel">
 <output id="status" role="status">모델을 불러오는 중…</output>
-<button id="retry" hidden style="position:absolute;top:62%;left:50%;transform:translateX(-50%);background:white">다시 불러오기</button>
+<progress id="loadBar" hidden max="100" aria-label="모델 처리 진행률"></progress>
+<span id="remedy"></span>
+<div id="recovery" hidden>
+<button id="retry" hidden>다시 연결</button>
+</div>
+</div>
 <output hidden id="hint"></output>
 <section id="receipt" role="status" hidden><strong id="progress"></strong><small id="detail"></small><button id="dismiss" aria-label="저장 안내 닫기">×</button></section>
 <aside hidden><button id="expand" hidden>확대</button><button id="original" hidden>원본 ↑</button><button id="cad">3DM ↑</button></aside>

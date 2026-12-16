@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {initPilot,pilotSample,submitSample,removeSample} from './pilot.mjs'
-import {downloadOriginal,TransferError} from './transfer.mjs'
+import {downloadOriginal,inlineOriginal} from './transfer.mjs'
+import {fail,known,ReviewError} from './diagnostics.mjs'
 import {studio,relief,selection} from './finishes.mjs'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {base,decode} from './model.mjs'
@@ -75,7 +76,9 @@ function mount(model){
   }
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(34,1,.001,200)
   camera.up.set(0,0,1)
-  const renderer=new T.WebGLRenderer({canvas:$('scene'),antialias:true})
+  let renderer
+  try{renderer=new T.WebGLRenderer({canvas:$('scene'),antialias:true})}
+  catch{renderer=new T.WebGLRenderer({canvas:$('scene'),antialias:false})}
   renderer.setClearColor(0xefefec)
   const controls=new OrbitControls(camera,renderer.domElement)
   controls.mouseButtons={LEFT:null,MIDDLE:T.MOUSE.PAN,RIGHT:T.MOUSE.ROTATE}
@@ -136,6 +139,15 @@ function mount(model){
     render();paint()
   }
   resize();home();render()
+  renderer.domElement.addEventListener('webglcontextlost',event=>{
+    event.preventDefault()
+    $('status').hidden=false
+    $('status').textContent=new ReviewError('V04').message
+  })
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{
+    try{resize();render();$('status').hidden=true}
+    catch{$('status').textContent=new ReviewError('V03').message}
+  })
   new ResizeObserver(resize).observe(root)
   function mode(on,material=false){
     if(applying&&!material){highlight([]);render()}
@@ -451,6 +463,7 @@ function mount(model){
     finally{busy=false;paint()}
   }
   $('status').hidden=true
+  $('recovery').hidden=true
   $('retry').hidden=true
   $('setup').hidden=true
   document.querySelector('nav').hidden=document.querySelector('aside').hidden=false
@@ -466,90 +479,152 @@ function show(url){
     $('status').textContent='모델을 열 수 없습니다. 링크와 WebGL 지원 여부를 확인해 주세요.'
   }
 }
-let lastSource,toolInput,lastResult,lastMeta,pending
-function picker(message){
-  if(embedded){
-    $('setup').hidden=true
-    $('status').hidden=false
-    $('status').textContent=message||'모델을 불러오는 중…'
-    return
+let lastSource,toolInput,lastResult,lastMeta,pending,cancelTransfer
+function progress(label,done=0,total=0){
+  const bar=$('loadBar')
+  bar.hidden=false
+  let detail=''
+  if(total>0&&done>=0&&done<=total){
+    bar.value=Math.floor(100*done/total)
+    detail=' '+bar.value+'%'
+  }else{
+    bar.removeAttribute('value')
+    if(done)detail=done<104858?' '+Math.ceil(done/1024)+' KiB':' '+(done/1048576).toFixed(1)+' MiB'
   }
-  $('status').hidden=true
-  $('setup').hidden=false
-  $('library').hidden=!embedded||!window.openai?.selectFiles
-  if(message)$('instruction').textContent=message
+  $('status').textContent=label+detail
+}
+function picker(message){
+  $('loadBar').hidden=true
+  $('recovery').hidden=$('retry').hidden=true
+  $('remedy').textContent=''
+  $('setup').hidden=embedded
+  $('status').hidden=!embedded
+  if(embedded)$('status').textContent=message||'모델을 불러오는 중…'
+  else if(message)$('instruction').textContent=message
+}
+function report(code){
+  const error=new ReviewError(code)
+  code=error.code
+  picker(error.message)
+  if(!embedded)return
+  const reconnect=!!lastSource&&code!=='S03'&&!code.startsWith('M')
+  $('retry').hidden=$('recovery').hidden=!reconnect
+  const remedy={
+    S01:'다른 앱을 닫고 다시 연결해 주세요.',
+    S02:'대화에서 같은 3DM의 새 파일 연결을 요청해 주세요.',
+    S03:'이 대화에서 원본 3DM으로 다시 열어 달라고 요청해 주세요.',
+    M:'이 코드를 알려 주고 같은 대화에서 모델 수정을 요청해 주세요.',
+    T:'계속되면 이 대화에서 같은 3DM을 다시 연결해 달라고 요청해 주세요.',
+    V:'계속되면 화면에 표시된 오류 코드를 알려 주세요.'
+  }
+  $('remedy').textContent=remedy[code]||remedy[code[0]]
+}
+async function resolveFile(source){
+  if(source instanceof File)return source
+  let inlineError
+  if(source.fileBytes){
+    try{return await inlineOriginal(source,(n,total)=>progress('원본 복원 중',n,total))}
+    catch(e){
+      if(!source.fileId||e.code==='S01')throw e
+      inlineError=e
+    }
+  }
+  if(!source.fileId&&!source.url)fail('T08')
+  const controller=new AbortController()
+  cancelTransfer=()=>controller.abort()
+  let timer
+  function received(done,total){
+    if(controller.signal.aborted)return
+    clearTimeout(timer)
+    timer=setTimeout(cancelTransfer,30000)
+    progress('원본 다운로드 중',done,total)
+  }
+  received(0,0)
+  try{
+    const blob=await Promise.race([
+      downloadOriginal(source,controller.signal,received),
+      new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(new ReviewError('T06')),{once:true}))
+    ])
+    if(!blob)fail('T06')
+    return blob
+  }catch(e){
+    if(inlineError&&['T01','T02','T10'].includes(e.code))throw inlineError
+    throw e
+  }finally{
+    clearTimeout(timer)
+    cancelTransfer=null
+  }
 }
 async function openFile(source){
   if(activeUrl||loading||!source)return
   lastSource=source
-  $('retry').hidden=true
   loading=true
-  $('choose').disabled=$('library').disabled=true
-  let stage='transfer'
+  $('choose').disabled=true
+  let stage='T07'
   picker('원본 3DM을 불러오는 중…')
+  $('setup').hidden=true
+  $('status').hidden=false
+  progress('원본 연결 중')
   try{
-    let file=source
-    if(source.fileBytes){
-      if(typeof source.fileBytes!=='string'||source.fileBytes.length>2800000)throw Error('원본 전송 크기 초과')
-      file=new Blob([Uint8Array.from(atob(source.fileBytes),c=>c.charCodeAt(0))])
-      if(source.sha256){
-        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))
-        if(Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')!==source.sha256.toLowerCase())
-          throw Error('원본 3DM 데이터가 일치하지 않습니다.')
-      }
-    }else if(source.fileId||source.url){
-      file=await downloadOriginal(source,()=>Boolean(pending))
-      if(pending)return
-    }
-    stage='archive'
-    picker('3DM 곡면과 재질을 확인하는 중…')
-    const model=await readOriginal(file,source.fileName||source.name||'')
-    stage='graphics'
+    const file=await resolveFile(source)
+    if(pending)return
+    stage='V02'
+    progress('파일 읽는 중',0,file.size)
+    const model=await readOriginal(file,source.fileName||source.name||'',progress,source.sha256)
+    stage='V03'
+    progress('3D 화면 준비 중')
+    await new Promise(resolve=>setTimeout(resolve,24))
+    $('loadBar').hidden=true
     activeUrl='sha256:'+model.key
     mount(model)
+    lastSource=lastResult=lastMeta=toolInput=null
   }catch(e){
     activeUrl=null
-    const invalid=/^(64MB|읽을 수 없는|NURBS|메시 객체|이 파일에|원본 3DM 데이터)/.test(e.message)
-    const errors={
-      transfer:'전달된 3DM 데이터가 불완전합니다. 원본 연결을 다시 시도하세요.',
-      archive:'3DM의 곡면이나 재질을 해석하지 못했습니다.',
-      graphics:'3D 화면을 초기화할 수 없습니다. WebGL 지원 상태를 확인하세요.'
-    }
-    picker(invalid||e instanceof TransferError?e.message:errors[stage])
-    $('retry').hidden=!embedded||invalid
+    const memory=/out of memory|cannot enlarge memory|array buffer allocation failed/i.test(e?.message)
+    if(!pending)report(e instanceof ReviewError?e.code:memory?'S01':stage)
   }finally{
     loading=false
-    $('choose').disabled=$('library').disabled=false
+    $('choose').disabled=false
     if(pending){const next=pending;pending=null;if(!activeUrl)openFile(next)}
   }
 }
-$('retry').onclick=()=>openFile(lastSource)
+$('retry').onclick=()=>{
+  const host=window.openai
+  const result=host?.toolOutput
+  const data=result?.structuredContent||result
+  const meta=host?.toolResponseMetadata||result?._meta
+  if(meta?.fileBytes&&data?.fileId&&data.fileId===lastSource?.fileId)return receive(data,meta)
+  openFile(lastSource)
+}
 $('choose').onclick=()=>$('file').click()
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
-$('library').onclick=async()=>{
-  try{const files=await window.openai.selectFiles();await openFile(files?.[0])}
-  catch{picker('파일을 선택해 주세요.')}
-}
 function receive(data,meta){
   if(activeUrl)return
+  if(data?.errorCode){if(!loading)report(known(data.errorCode)?data.errorCode:'T07');return}
+  if(data?.fileId&&lastResult?.fileId&&data.fileId!==lastResult.fileId)lastMeta=null
   if(data)lastResult=data
-  if(meta)lastMeta=meta
+  if(meta?.fileBytes)lastMeta=meta
   data=lastResult||{}
   meta=lastMeta||{}
   const args=toolInput||window.openai?.toolInput||{}
   const fileId=data.fileId||args.file?.file_id
   const fileName=data.fileName||args.file?.file_name
-  const fileBytes=meta.fileBytes
   const url=args.file?.file_id===fileId?args.file?.download_url:undefined
+  const direct=typeof args.base64==='string'&&/^[a-f0-9]{64}$/i.test(args.sha256)&&!fileId
+  if(direct&&args.base64.length>1800000&&!meta.fileBytes)return report('S03')
+  const fileBytes=meta.fileBytes||(direct?args.base64:undefined)
+  const relayCode=data.relayCode||(data.inline&&!fileBytes?'T10':undefined)
+  const source={fileId,fileName,fileBytes,url,byteLength:meta.byteLength,encoding:meta.encoding,sha256:meta.sha256||(direct?args.sha256:undefined),relayCode}
   if(loading){
-    if(!lastSource?.fileBytes&&(fileBytes||url&&!lastSource?.url))pending={fileId,fileName,fileBytes,url}
+    if(!lastSource?.fileBytes&&(fileBytes||url&&url!==lastSource?.url&&!pending?.fileBytes)){
+      pending=source
+      cancelTransfer?.()
+    }else if(relayCode&&lastSource?.fileId===fileId)lastSource.relayCode=relayCode
     return
   }
-  if(fileBytes||fileId)return openFile({fileId,fileName,fileBytes,url})
-  if(typeof args.base64==='string'&&args.base64.length<=1800000&&typeof args.sha256==='string'&&/^[a-f0-9]{64}$/i.test(args.sha256))
-    return openFile({fileBytes:args.base64,sha256:args.sha256,fileName:'model.3dm'})
-  if(data.preview||meta.obj||data.obj||args.obj||data.url||data.picker)
-    picker('이전 미리보기에는 원본 3DM이 없습니다. NURBS 원본을 전달해야 합니다.')
+  if(fileBytes||fileId)return openFile(source)
+  if(data.preview||data.obj||args.obj||data.url||data.picker)return report('T09')
+  if(relayCode)report(relayCode)
 }
 function post(method,params,id){
   parent.postMessage({jsonrpc:'2.0',method,params,...(id?{id}:{})},'*')
@@ -610,11 +685,11 @@ if(embedded){
     if(method==='ui/notifications/host-context-changed')context(params)
     if(method==='ui/notifications/tool-input'){toolInput=params?.arguments;receive()}
     if(method==='ui/notifications/tool-result'){
-      if(params?.isError&&!activeUrl)picker('모델 데이터가 전달되지 않았습니다. 원본에서 다시 내보내야 합니다.')
+      if(params?.isError&&!activeUrl&&!loading)report(params.structuredContent?.errorCode||'T07')
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.7.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.8.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai
@@ -625,10 +700,14 @@ if(embedded){
       receive(result?.structuredContent||result,host?.toolResponseMetadata||result?._meta)
   }
   window.addEventListener('openai:set_globals',legacy);legacy()
-  for(const delay of [250,1200,3500])setTimeout(()=>{
-    if(!activeUrl&&!loading&&!lastSource)legacy()
+  for(const delay of [250,1200,3500,6500,12000,24000])setTimeout(()=>{
+    const host=window.openai
+    const newerBytes=host?.toolResponseMetadata?.fileBytes||host?.toolOutput?._meta?.fileBytes
+    const input=host?.toolInput?.file
+    const newerLink=input?.file_id===lastSource?.fileId&&input?.download_url&&input.download_url!==lastSource?.url
+    if(!activeUrl&&(!lastSource||!lastSource.fileBytes&&(newerBytes||newerLink)))legacy()
   },delay)
-  setTimeout(()=>{if(!activeUrl&&!loading&&!lastSource&&!lastResult&&!lastMeta&&$('retry').hidden)picker('모델 데이터가 아직 도착하지 않았습니다. NURBS 원본 3DM이 필요합니다.')},30000)
+  setTimeout(()=>{if(!activeUrl&&!loading&&!lastSource&&!$('status').textContent.startsWith('['))report('T08')},30000)
 }else{
   if(location.protocol==='https:'){
     const manifest=document.createElement('link')

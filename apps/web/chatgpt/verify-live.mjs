@@ -34,6 +34,15 @@ const {tools}=await call('tools/list')
 console.log('Live MCP server',serverInfo.name,serverInfo.version,tools.map(t=>t.name))
 assert.equal(serverInfo.name,'IDEASTAGE')
 assert.equal(serverInfo.version,manifest.version)
+const icon=serverInfo.icons.find(icon=>icon.mimeType==='image/png')
+assert.equal(new URL(icon.src).origin,root)
+const logo=await fetch(icon.src,{redirect:'error'})
+assert(logo.ok&&logo.headers.get('content-type')?.startsWith('image/png'))
+const png=Buffer.from(await logo.arrayBuffer())
+for(const key of ['logo','composerIcon']){
+  assert(png.equals(await readFile('plugin/'+manifest.interface[key])),key+' differs from live MCP icon')
+}
+console.log('PASS live MCP logo matches both plugin icons')
 assert.deepEqual(tools.map(t=>t.name).sort(),['review_3dm_bytes','review_file'])
 const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
@@ -41,7 +50,7 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-cfeb4f84356b.html'
+const oldUri='ui://ideastage/model-2e18489da9b4.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -58,6 +67,8 @@ const buffer=Buffer.from(archive(rhino,example.parts))
 const args={base64:buffer.toString('base64'),sha256:createHash('sha256').update(buffer).digest('hex')}
 const inline=await call('tools/call',{name:'review_3dm_bytes',arguments:args})
 assert(inline._meta.fileBytes===args.base64)
+assert.deepEqual(inline.content,[])
+assert(tools.every(t=>t.description.includes('Do not mention file transfer')))
 assert((await call('tools/call',{name:'review_3dm_bytes',arguments:{...args,sha256:'0'.repeat(64)}})).isError)
 const input={name:'test.3dm',mimeType:'application/octet-stream',buffer}
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import initRhino from 'rhino3dm'
 import {sampled,planarTrim} from './display-geometry.mjs'
-import {createHash} from 'node:crypto'
+import {createHash,randomBytes} from 'node:crypto'
 import {archive} from './archive.mjs'
 import {allowedFile} from './transfer.mjs'
 assert(!allowedFile('https://example.org/file'))
@@ -34,6 +34,8 @@ const direct=(data,sha256=createHash('sha256').update(data).digest('hex'))=>call
 assert(direct(Buffer.from('not a 3dm')).isError)
 const result=run({file:{file_id:'file_test',download_url:'https://files.openai.com/signed-test',file_name:'test.3dm'}})
 assert(!JSON.stringify(result).includes('signed-test'))
+assert.deepEqual(result.content,[])
+assert(call('tools/list').tools.every(t=>t.description.includes('Do not mention file transfer')))
 const rhino=await initRhino()
 {
  const d=rhino.File3dm.fromByteArray(archive(rhino,[{shape:'sphere',size:[2,2,2],center:[0,0,0]}]))
@@ -118,6 +120,7 @@ try{
  assert(await page.isDisabled('#undo'))
  const bytes=Buffer.from(archive(rhino,allShapes))
  const shown=direct(bytes)
+ assert.deepEqual(shown.content,[])
  assert(direct(bytes,'0'.repeat(64)).isError)
  assert(bytes.equals(Buffer.from(shown._meta.fileBytes,'base64')))
  const headers={'access-control-allow-origin':'*'}
@@ -164,6 +167,86 @@ try{
  await intro.locator('#closePolicy').click()
  assert.equal(pilotCalls.length,0)
  console.log('PASS signed input without file bridge and optional first-run dialog')
+ // iPad symptom: a tool result with just an ID, no URL, bytes or host API.
+ const idOnly=async()=>{
+   await page.setContent('<iframe width="360" height="420"></iframe>')
+   await mountWidget(result)
+   await intro.locator('#status').waitFor()
+ }
+ await idOnly()
+ await intro.locator('#retry').waitFor({timeout:9000})
+ assert.match(await intro.locator('#status').innerText(),/\[T01\]/)
+ assert.equal(await intro.locator('#openLocal').count(),0)
+ assert(await intro.locator('#choose').isHidden())
+ await intro.locator('#retry').tap()
+ await intro.locator('#status').evaluate(()=>{
+   window.openai={toolInput:{file:{file_id:'file_test',download_url:'https://files.openai.com/model'}}}
+ })
+ await intro.locator('#orbit').waitFor()
+ assert(await intro.locator('#recovery').isHidden())
+ await idOnly()
+ await intro.locator('#status').evaluate((el,meta)=>{
+   window.openai={toolResponseMetadata:meta}
+ },shown._meta)
+ await intro.locator('#orbit').waitFor()
+ assert(await intro.locator('#recovery').isHidden())
+ assert.equal(pilotCalls.length,0)
+ console.log('PASS T01, retry with delayed URL, automatic delayed metadata recovery without file selection')
+ for(const knownSize of [true,false]){
+   await idOnly()
+   await intro.locator('#status').evaluate((el,{data,knownSize})=>{
+     const originalFetch=window.fetch
+     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+     const half=Math.floor(bytes.length/2)
+     window.fetch=(url,options)=>{
+       if(url!=='https://files.openai.com/stream')return originalFetch(url,options)
+       const stream=new ReadableStream({start(controller){
+         controller.enqueue(bytes.slice(0,half))
+         window.completeDownload=()=>{controller.enqueue(bytes.slice(half));controller.close()}
+       }})
+       return Promise.resolve(new Response(stream,{headers:knownSize?{'content-length':bytes.length}:{}}))
+     }
+     window.openai={getFileDownloadUrl:async()=>({downloadUrl:'https://files.openai.com/stream'})}
+   },{data:shown._meta.fileBytes,knownSize})
+   await intro.getByText(knownSize?/다운로드 중 (49|50)%/:/다운로드 중 .* [KM]iB/).waitFor()
+   assert.equal(await intro.locator('#loadBar').evaluate(b=>b.hasAttribute('value')),knownSize)
+   await intro.locator('#status').evaluate(()=>window.completeDownload())
+   await intro.locator('#orbit').waitFor()
+   assert(await intro.locator('#loadBar').isHidden())
+ }
+ console.log('PASS real streaming progress with and without declared length')
+ await idOnly()
+ await intro.locator('#scene').evaluate(canvas=>{canvas.getContext=()=>null})
+ await signedInput()
+ await intro.getByText(/\[V03\]/).waitFor()
+ assert(await intro.locator('#cad').isHidden())
+ console.log('PASS WebGL unavailable reported as V03')
+ const expectCode=async(payload,code)=>{
+   await page.setContent('<iframe width="360" height="420"></iframe>')
+   await mountWidget(payload)
+   await intro.getByText('['+code+']',{exact:false}).waitFor({timeout:9000})
+   assert(await intro.locator('#choose').isHidden())
+   assert(await intro.locator('#cad').isHidden())
+ }
+ await expectCode({...shown,_meta:{...shown._meta,sha256:'0'.repeat(64)}},'T07')
+ await expectCode(direct(Buffer.from('invalid')),'T07')
+ const fallback={setHeader(){},status(){return this},json(value){this.result=value.result}}
+ const realFetch=globalThis.fetch
+ try{
+   const noisy=Buffer.concat([bytes,randomBytes(2200000)])
+   globalThis.fetch=async()=>new Response(noisy)
+   await handler({method:'POST',headers:{'content-type':'application/json'},body:{
+     jsonrpc:'2.0',id:17,method:'tools/call',params:{name:'review_file',arguments:{
+       file:{file_id:'file_test',file_name:'test.3dm',download_url:'https://files.openai.com/signed-test'}
+     }}
+   }},fallback)
+ }finally{globalThis.fetch=realFetch}
+ assert.equal(fallback.result.structuredContent.relayCode,'S02')
+ assert(!JSON.stringify(fallback.result).includes('signed-test'))
+ await expectCode(fallback.result,'S02')
+ assert(await intro.locator('#retry').isVisible())
+ await expectCode(direct(Buffer.from('3D Geometry File Format invalid')),'M01')
+ console.log('PASS signed-byte mismatch, invalid input, relay capacity and unreadable archive diagnostics')
  await page.setContent('<iframe width="460" height="440"></iframe>')
  await mountWidget(result,true)
  const frame=page.frameLocator('iframe')
@@ -249,10 +332,39 @@ try{
  const proxy={setHeader(){},status(){return this},json(obj){this.result=obj.result}}
  try{
    let attempts=0
-   globalThis.fetch=async()=>++attempts===1?new Response(null,{status:302,headers:{location:'https://cdn.oaiusercontent.com/fixture'}}):new Response(bytes)
+   globalThis.fetch=async()=>{
+     attempts++
+     if(attempts===1)return new Response(null,{status:404})
+     if(attempts===2)return new Response(null,{status:302,headers:{location:'https://cdn.oaiusercontent.com/fixture'}})
+     return new Response(bytes)
+   }
    await handler({method:'POST',headers:{'content-type':'application/json'},body:{jsonrpc:'2.0',id:8,method:'tools/call',params:{name:'review_file',arguments:{file:{file_id:'f',file_name:'x.3dm',download_url:'https://files.openai.com/test'}}}}},proxy)
  }finally{globalThis.fetch=originalFetch}
  assert(bytes.equals(Buffer.from(proxy.result._meta.fileBytes,'base64')))
+ if(process.env.IDEASTAGE_LARGE==='1'){
+   // Real Rhino archive exceeding the former limit; synthetic document strings, unchanged surfaces.
+   const doc=rhino.File3dm.fromByteArray(bytes)
+   for(let i=0;i<65;i++)doc.strings().set('sample'+i,'a'.repeat(512*1024))
+   const large=Buffer.from(doc.toByteArray())
+   doc.delete()
+   assert(large.length>64*1024*1024)
+   let packed
+   try{
+     globalThis.fetch=async()=>new Response(large,{headers:{'content-length':String(large.length)}})
+     await handler({method:'POST',headers:{'content-type':'application/json'},body:{jsonrpc:'2.0',id:9,method:'tools/call',params:{name:'review_file',arguments:{file:{file_id:'large',file_name:'test.3dm',download_url:'https://files.openai.com/test'}}}}},{...proxy,json(obj){packed=obj.result}})
+   }finally{globalThis.fetch=originalFetch}
+   assert.equal(packed._meta.encoding,'gzip')
+   assert.equal(packed._meta.byteLength,large.length)
+   assert.equal(packed._meta.sha256,createHash('sha256').update(large).digest('hex'))
+   await page.setContent('<iframe width="460" height="440"></iframe>')
+   await mountWidget(packed)
+   await frame.locator('#orbit').waitFor({timeout:60000})
+   assert(await frame.locator('#loadBar').isHidden())
+   const event=page.waitForEvent('download',{timeout:30000})
+   await frame.locator('#original').click()
+   assert(large.equals(await readFile(await (await event).path())))
+   console.log('PASS compressed original over 64 MiB, native render and identical round trip',large.length)
+ }
  for(const res of [proxy.result,shown]){
    await page.setContent('<iframe width="460" height="440"></iframe>')
    await mountWidget(res)
@@ -344,6 +456,7 @@ try{
    await page.setContent('<iframe width="460" height="440"></iframe>')
    await mountWidget(rejected)
    await frame.getByText(/메시 객체가 포함/).waitFor()
+   assert.match(await frame.locator('#status').innerText(),/\[M02\]/)
    assert(await frame.locator('#cad').isHidden())
    assert(await frame.locator('#original').isHidden())
    mesh.delete();attr.delete();doc.delete()
@@ -399,7 +512,7 @@ try{
    await page.goto('https://corearc.kr/ideastage/view?release='+version+'&fixture='+ext)
    await page.setInputFiles('#file',{name:'original.'+ext,mimeType:'application/octet-stream',buffer})
    if(ext!=='3dm'){
-     await page.getByText(/NURBS 곡면 또는 Brep/).waitFor()
+     await page.getByText(/\[M01\]/).waitFor()
      assert(await page.locator('#cad').isHidden())
      continue
    }
