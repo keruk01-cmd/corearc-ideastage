@@ -9,12 +9,12 @@ import {example} from './example.mjs'
 import {archive} from './archive.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const root='https://corearc.kr'
-const files=['view-release.json','view','view.webmanifest','ideastage.zip','ideastage-links.zip']
+const files=['view-release.json','view','share','view.webmanifest','ideastage.zip','ideastage-links.zip']
 for(const file of files){
   const response=await fetch(root+'/ideastage/'+file+'?release='+JSON.parse(await readFile('dist/ideastage/view-release.json','utf8')).version,{redirect:'error'})
   console.log(file,response.status,response.headers.get('content-type'))
   assert(response.ok)
-  const expected=await readFile('dist/ideastage/'+(file==='view'?'view.html':file))
+  const expected=await readFile('dist/ideastage/'+(['view','share'].includes(file)?file+'.html':file))
   const actual=Buffer.from(await response.arrayBuffer())
   if(file==='view-release.json')console.log(actual.toString().slice(0,45),response.headers.get('x-vercel-cache'))
   assert(expected.equals(actual),file+' release mismatch')
@@ -65,7 +65,7 @@ const resource=(await call('resources/read',{uri})).contents[0]
 assert.deepEqual(resource._meta.ui.permissions.clipboardWrite,{})
 const html=resource.text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-b16062f449f3.html'
+const oldUri='ui://ideastage/model-2a0e615d28f9.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -120,7 +120,7 @@ try{
   await frame.locator('#expand').tap()
   await frame.locator('body.full').waitFor()
   assert(await frame.locator('#expand').isHidden())
-  assert.equal(await frame.locator('aside button:visible').count(),1)
+  assert.equal(await frame.locator('aside button:visible').count(),2)
   assert(await frame.locator('#cad svg').isVisible())
   assert(await frame.locator('#orbit svg').isVisible())
   assert(await frame.locator('#draw svg').isVisible())
@@ -189,8 +189,17 @@ try{
   assert(await frame.locator('#scene').evaluate(()=>window.copied))
   assert(await page.evaluate(()=>!window.attached&&!window.sent))
   console.log('PASS production sketch PNG in simulated clipboard and inline return without submission')
+  await frame.locator('#expand').tap()
+  await frame.locator('body.full').waitFor()
+  await frame.locator('#scene').evaluate(()=>{window.copied=false})
+  await frame.getByRole('button',{name:'뷰 캡처'}).tap()
+  await frame.locator('body.inline').waitFor()
+  assert(await frame.locator('#scene').evaluate(()=>window.copied))
+  assert(await page.evaluate(()=>!window.attached&&!window.sent))
+  console.log('PASS production clean view PNG to simulated clipboard and inline return')
   const nativeDownload=page.waitForEvent('download')
   await frame.locator('#cad').tap()
+  await frame.locator('#saveFile').tap()
   const saved=await readFile(await (await nativeDownload).path())
   assert(buffer.equals(saved))
   const nativeFile=rhino.File3dm.fromByteArray(saved)
@@ -316,6 +325,7 @@ try{
   await page.touchscreen.tap(256,384)
   const file=page.waitForEvent('download')
   await page.tap('#cad')
+  await page.tap('#saveFile')
   const download=await file
   assert(buffer.equals(await readFile(await download.path())))
   const doc=rhino.File3dm.fromByteArray(await readFile(await download.path()))

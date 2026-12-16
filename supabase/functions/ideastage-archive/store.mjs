@@ -33,7 +33,7 @@ export async function archive(storage,secret){
     const info=await get('manifest')
     if(info)return JSON.parse(new TextDecoder().decode(info))
   }
-  async function save(body){
+  async function save(body,metadata){
     const prefix=hex(random(16))+'-'
     const reader=body.getReader()
     let count=0,size=0,used=0
@@ -59,7 +59,7 @@ export async function archive(storage,secret){
       }
       await flush()
       if(!count)throw Error('empty')
-      const info={prefix,count,size}
+      const info={prefix,count,size,...(metadata?{metadata}:{} )}
       if(await put('manifest',encode(JSON.stringify(info))))return info
       const winner=await manifest()
       if(!winner)throw Error('manifest')

@@ -10,6 +10,7 @@ const version=createHash('sha256').update(source).digest('hex').slice(0,12)
 const html=source.replaceAll('__BUILD_ID__',version)
 await mkdir('dist/ideastage',{recursive:true})
 await writeFile('dist/ideastage/view.html',html)
+await writeFile('dist/ideastage/share.html',await readFile('share.html'))
 await writeFile('dist/ideastage/view-release.json',JSON.stringify({version}))
 await writeFile('dist/ideastage/view.webmanifest',JSON.stringify({
   name:'IDEASTAGE Viewer',short_name:'IDEASTAGE',id:'/ideastage/view',

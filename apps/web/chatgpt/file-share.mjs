@@ -20,6 +20,76 @@ function readBase64(file){
     reader.readAsDataURL(file)
   })
 }
+const endpoint='https://flxwmafcbzrpwhtpnzzc.supabase.co/functions/v1/ideastage-share'
+const links=new WeakMap()
+const validToken=value=>typeof value==='string'&&/^\d{6}\.[a-f0-9]{64}$/.test(value)
+async function post(body,signal){
+  return fetch(endpoint,{method:'POST',body,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal})
+}
+function linkControls(blob,file,current,message){
+  const create=$('makeLink'),field=$('fileUrl'),copy=$('copyLink'),stop=$('revokeLink'),send=$('sendLink')
+  let active=links.get(blob)
+  if(active?.expires<=Date.now()){active=null;links.delete(blob)}
+  const refresh=()=>{
+    $('linkResult').hidden=!active
+    create.hidden=!!active
+    $('linkNote').hidden=!!active
+    field.value=active?'https://corearc.kr/ideastage/share#'+active.token:''
+    send.hidden=!navigator.share
+    $('expiry').textContent=active?'링크를 가진 누구나 '+new Date(active.expires).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})+'까지 다운로드할 수 있습니다.':''
+  }
+  create.disabled=!!active?.pending||file.size>128*1024*1024
+  create.textContent=file.size>128*1024*1024?'링크는 128 MB까지 지원':'3DM 링크 만들기'
+  copy.disabled=stop.disabled=false
+  const remove=owner=>post(JSON.stringify({action:'revoke',token:owner}),AbortSignal.timeout(20000))
+  create.onclick=async()=>{
+    if(create.disabled||!current())return
+    create.disabled=true
+    create.textContent='링크 만드는 중…'
+    message('공유용 3DM 사본을 준비하고 있습니다.')
+    try{
+      const res=await post(file,AbortSignal.timeout(110000))
+      if(!res.ok)throw Error(String(res.status))
+      const link=await res.json()
+      if(!validToken(link.token)||!validToken(link.owner)||link.token===link.owner||!Number.isFinite(link.expires))throw Error('response')
+      if(!current()){void remove(link.owner).catch(()=>{});return}
+      active=link
+      links.set(blob,link)
+      refresh()
+      message('링크를 복사해 원하는 곳에 보내세요.')
+    }catch(err){
+      if(current())message(err.message==='429'?'이용량이 많습니다. 잠시 후 다시 시도하세요.':'링크 생성 실패 · 파일 저장을 이용하거나 다시 시도하세요.')
+    }finally{
+      if(current()){create.disabled=false;create.textContent='3DM 링크 만들기'}
+    }
+  }
+  field.onclick=()=>field.select()
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(field.value);message('링크를 복사했습니다.')}
+    catch{if(current()){field.focus();field.select();message('주소를 길게 누른 뒤 복사하세요.')}}
+  }
+  send.onclick=async()=>{
+    try{await navigator.share({url:field.value})}
+    catch(err){if(err.name!=='AbortError')message('링크 복사를 이용하세요.')}
+  }
+  stop.onclick=async()=>{
+    if(!active||stop.disabled)return
+    const link=active
+    stop.disabled=true
+    try{
+      const res=await remove(link.owner)
+      if(res.status!==204&&res.status!==410)throw Error('revoke')
+      if(links.get(blob)===link)links.delete(blob)
+      if(current()){active=null;refresh();message('공유 링크를 해제했습니다.')}
+    }catch{message('링크 해제를 확인하지 못했습니다. 다시 시도하세요.')}
+    finally{if(current())stop.disabled=false}
+  }
+  refresh()
+  return ()=>{
+    for(const el of [create,copy,send,field,stop])el.onclick=null
+    field.value=''
+  }
+}
 let shareId=0
 export async function shareArchive({blob,name,receipt,hostDownload}){
   const id=++shareId
@@ -57,14 +127,14 @@ export async function shareArchive({blob,name,receipt,hostDownload}){
   const item=supported(file)?file:new File([blob],name)
   const available=item===file||supported(item)
   // Preserve user activation by invoking Web Share before the first await.
-  const direct=available&&navigator.userActivation?.isActive!==false
+  const direct=available&&navigator.userActivation?.isActive!==false&&!links.has(blob)
   if(direct&&await send(item,true))return
-  if(!apple()&&!hostDownload&&(!available||direct))return save()
-  native.hidden=!available
+  const releaseLink=linkControls(blob,file,current,message)
+  native.hidden=!available||direct
   zip.hidden=(available&&!direct)||!supported(new File([''],'IDEASTAGE.zip',{type:'application/zip'}))
   $('exportFile').textContent=info
   saveFile.disabled=false
-  saveFile.classList.toggle('primary',!available)
+  $('makeLink').classList.toggle('primary',native.hidden)
   saveFile.textContent='3DM 파일 저장'
   saveFile.onclick=hostDownload?async()=>{
     saveFile.disabled=true
@@ -87,7 +157,7 @@ export async function shareArchive({blob,name,receipt,hostDownload}){
   native.onclick=async()=>{
     if(!await send(item)){
       zip.hidden=!supported(new File([''],'IDEASTAGE.zip',{type:'application/zip'}))
-      message('직접 공유가 제한됐습니다. 3DM 파일을 저장한 뒤 공유하세요.')
+      message('3DM 링크를 만들거나 파일을 저장하세요.')
     }
   }
   zip.disabled=false
@@ -110,10 +180,9 @@ export async function shareArchive({blob,name,receipt,hostDownload}){
     // A queued close event can arrive after showModal() for the next request.
     if(sheet.open)return
     for(const b of [native,saveFile,zip,$('closeExport')])b.onclick=null
+    releaseLink()
     sheet.onclose=null
   }
   sheet.showModal()
-  message(available&&!direct?'파일을 보낼 앱을 선택하세요.':apple()?
-    '직접 공유가 제한됐습니다. 저장 후 파일 앱에서 3DM을 길게 눌러 공유하세요.':
-    '직접 공유가 제한됐습니다. 3DM 파일을 저장한 뒤 공유하세요.')
+  message(links.has(blob)?'만든 링크를 다시 사용할 수 있습니다.':native.hidden?'링크를 만들거나 파일을 저장하세요.':'파일 또는 링크로 보내세요.')
 }

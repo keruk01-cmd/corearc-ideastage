@@ -159,24 +159,52 @@ function mount(model){
     catch{$('status').textContent=new ReviewError('V03').message}
   })
   new ResizeObserver(resize).observe(root)
+  const motion=new WeakMap()
+  function panel(el,show){
+    const prior=motion.get(el)
+    if(prior?.show===show||!prior&&el.hidden===!show)return
+    const nested=el.id.endsWith('Settings')||el.id==='finishes'
+    const closed={opacity:0,transform:nested?'translateY(-5px) scale(.985)':'translateX(-6px) scale(.985)'}
+    const opened={opacity:1,transform:'none'}
+    const live=getComputedStyle(el)
+    const start=prior?{opacity:live.opacity,transform:live.transform}:show?closed:opened
+    prior?.animation.cancel()
+    motion.delete(el)
+    el.inert=!show
+    el.hidden=!show
+    if(!el.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    el.hidden=false
+    const animation=el.animate([start,show?opened:closed],{
+      duration:show?220:160,easing:show?'cubic-bezier(.2,.78,.22,1)':'cubic-bezier(.4,0,.8,.5)',fill:'both'
+    })
+    motion.set(el,{show,animation})
+    animation.onfinish=()=>{
+      if(motion.get(el)?.animation!==animation)return
+      el.hidden=!show
+      motion.delete(el)
+      animation.cancel()
+    }
+  }
   function penSettings(open){
-    $('penSettings').hidden=!open
-    $('penToggle').setAttribute('aria-expanded',String(open))
+    panel($('penSettings'),open&&!erasing)
+    panel($('eraserSettings'),open&&erasing)
+    $('penToggle').setAttribute('aria-expanded',String(open&&!erasing))
+    $('erase').setAttribute('aria-expanded',String(open&&erasing))
   }
   let hideTimer
   function hideTools(){
     clearTimeout(hideTimer)
-    $('cameras').hidden=$('pens').hidden=true
+    for(const id of ['cameras','pens'])panel($(id),false)
     for(const id of ['orbit','draw'])$(id).setAttribute('aria-expanded','false')
     penSettings(false)
   }
   function idle(){
     clearTimeout(hideTimer)
-    if(!$('cameras').hidden||!$('pens').hidden)hideTimer=setTimeout(hideTools,2000)
+    if(['orbit','draw'].some(id=>$(id).getAttribute('aria-expanded')==='true'))hideTimer=setTimeout(hideTools,2000)
   }
   function tools(id){
     hideTools()
-    $(id).hidden=false
+    panel($(id),true)
     $(id==='pens'?'draw':'orbit').setAttribute('aria-expanded','true')
     idle()
   }
@@ -207,7 +235,7 @@ function mount(model){
     if(applying&&!material){highlight([]);render()}
     applying=material
     $('materials').setAttribute('aria-pressed',String(material))
-    $('finishes').hidden=!material
+    panel($('finishes'),material)
     document.body.classList.toggle('sketch',on)
     drawing=on
     pointer=undefined
@@ -240,11 +268,15 @@ function mount(model){
     $('penToggle').setAttribute('aria-pressed',String(!on))
     $('erase').setAttribute('aria-pressed',String(on))
   }
-  $('penToggle').onclick=()=>{
-    erase(false)
-    penSettings($('penSettings').hidden)
+  function selectTool(isEraser){
+    const button=$(isEraser?'erase':'penToggle')
+    const open=button.getAttribute('aria-expanded')!=='true'
+    erase(isEraser)
+    penSettings(open)
   }
-  $('erase').onclick=()=>{penSettings(false);erase(true)}
+  $('penToggle').onclick=()=>selectTool(false)
+  $('erase').onclick=()=>selectTool(true)
+  $('eraserSize').oninput=()=>$('eraserWeight').textContent=$('eraserSize').value
   $('color').oninput=()=>erase(false)
   for(const [key,[name]] of Object.entries(finishes))$('finish').add(new Option(name,key))
   const parts=new Map(),owner=new Map()
@@ -368,8 +400,8 @@ function mount(model){
     penSettings(false)
     ink.setPointerCapture(pointer=e.pointerId)
     const [x,y]=point(e)
-    const size=Number($('width').value)
-    strokes.push({color:$('color').value,width:erasing?Math.max(14,size*3):size,erase:erasing,points:[[x,y],[x+.001,y]]})
+    const size=Number($(erasing?'eraserSize':'width').value)
+    strokes.push({color:$('color').value,width:size,erase:erasing,points:[[x,y],[x+.001,y]]})
     paint()
   }
   ink.onpointermove=e=>{
@@ -377,14 +409,22 @@ function mount(model){
     strokes.at(-1).points.push(point(e));paint()
   }
   ink.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=undefined;inkRevision++;persist()}}
-  function snapshot(){
-    render()
+  function snapshot(withInk){
+    // Render and read synchronously, before WebGL can discard the drawing buffer.
+    const canvas=renderer.domElement
+    if(!canvas.width||!canvas.height||renderer.getContext().isContextLost())throw Error('capture')
     const out=document.createElement('canvas')
-    out.width=ink.width;out.height=ink.height
+    out.width=canvas.width;out.height=canvas.height
     const c=out.getContext('2d')
-    c.drawImage(renderer.domElement,0,0)
-    c.drawImage(ink,0,0)
-    return out
+    if(applying)highlight.visible(false)
+    try{
+      render()
+      c.drawImage(canvas,0,0)
+      if(withInk)c.drawImage(ink,0,0)
+      return out
+    }finally{
+      if(applying){highlight.visible(true);render()}
+    }
   }
   {
     let dismissTimer
@@ -450,29 +490,32 @@ function mount(model){
   })
   $('closeCopy').onclick=()=>$('copySheet').close()
   $('copySheet').onclose=()=>$('copyImage').removeAttribute('src')
-  $('copySketch').onclick=async()=>{
-    if(!drawing||busy||pointer!==undefined)return
-    if(!hasInk(ink))return hint('복사할 선을 그려 주세요.')
+  $('copySketch').onclick=()=>copyImage(true)
+  $('captureView').onclick=()=>copyImage(false)
+  async function copyImage(withInk){
+    if((withInk&&!drawing)||busy||pointer!==undefined)return
+    if(withInk&&!hasInk(ink))return hint('복사할 선을 그려 주세요.')
     const revision=inkRevision
     busy=true
-    $('copySketch').disabled=true
+    $('captureView').disabled=$('copySketch').disabled=true
     let image
     try{
-      image=snapshot()
+      image=snapshot(withInk)
       // Start writing during the tap. WebKit can lose user activation while PNG encoding runs.
       if(!navigator.clipboard?.write||!window.ClipboardItem)throw Error('clipboard')
       const png=new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(Error('png')),'image/png'))
       await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
     }catch{
       if(image){
+        $('copyImage').alt=withInk?'모델과 스케치':'현재 3D 뷰'
         $('copyImage').src=image.toDataURL('image/png')
         $('copySheet').showModal()
-      }else hint('스케치를 복사할 수 없습니다.')
+      }else hint('이미지를 복사할 수 없습니다.')
       return
-    }finally{busy=false;paint()}
+    }finally{busy=false;$('captureView').disabled=false;paint()}
     if(revision!==inkRevision||pointer!==undefined)return hint('복사한 뒤 스케치가 바뀌었습니다. 최신 그림을 다시 복사하세요.')
-    if(drawing)mode(false)
-    hint(embedded?'복사 완료 · 채팅 입력창에 붙여넣으세요.':'스케치를 복사했습니다.')
+    if(withInk&&drawing)mode(false)
+    hint(embedded?'복사 완료 · 채팅 입력창에 붙여넣으세요.':withInk?'스케치를 복사했습니다.':'현재 뷰를 복사했습니다.')
     if(embedded&&document.body.classList.contains('full')){
       try{
         const reply=window.openai?.requestDisplayMode
@@ -828,7 +871,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.14.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.16.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai

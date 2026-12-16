@@ -100,7 +100,7 @@ export function selection(){
     side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
   const line=new T.LineBasicMaterial({color:0x181818,depthWrite:false})
   const overlays=[]
-  return items=>{
+  const select=items=>{
     for(const o of overlays){o.removeFromParent();if(o.isLineSegments)o.geometry.dispose()}
     overlays.length=0
     for(const item of items){
@@ -114,4 +114,6 @@ export function selection(){
       }
     }
   }
+  select.visible=on=>{for(const item of overlays)item.visible=on}
+  return select
 }

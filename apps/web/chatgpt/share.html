@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://flxwmafcbzrpwhtpnzzc.supabase.co; base-uri 'none'; form-action 'none'">
+<title>3DM 파일 받기 · IDEASTAGE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#191c22;background:#f2f3f5;font:15px/1.5 system-ui,sans-serif;display:grid;min-height:100dvh;place-items:center;padding:18px}
+main{width:min(100%,390px);background:white;padding:30px;border-radius:26px;box-shadow:0 16px 68px #2127340d}
+header{font-size:13px;font-weight:750;letter-spacing:.12em}
+figure{margin:28px 0 24px;display:grid;place-items:center;border-radius:14px;height:160px;background:radial-gradient(#c9cdd2 .8px,transparent 1px) center/15px 15px,#f6f7f8}
+h1{font-size:23px;letter-spacing:-.04em;margin:0 0 5px}
+p{margin:0;color:#676d77;word-break:keep-all;font-size:14px;font-variant-numeric:tabular-nums}
+button,a{font:600 15px system-ui;width:100%;cursor:pointer;padding:15px;text-align:center;background:#16191d;color:white;border-radius:13px;border:0;display:block;margin-top:24px;text-decoration:none}
+button:disabled{opacity:.5;cursor:wait}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>IDEASTAGE</header>
+<figure aria-hidden="true"><svg viewBox="0 0 110 110" width="110" height="110" stroke="#24272d" stroke-width="1.8" stroke-linejoin="round" fill="#fff">
+<path d="M55 10 96 32 55 55 14 32Z"/><path fill="#e2e5e9" d="M55 55 96 32V77L55 100Z"/><path d="M14 32 55 55V100L14 77Z"/><path d="M34 21 76 44V88M35 89V44L75 21" stroke-width="1" fill="none"/></svg></figure>
+<h1 id="title">3DM 파일 확인 중</h1>
+<p role="status" id="status">공유 링크를 확인하고 있습니다.</p>
+<button id="download" hidden>3DM 다운로드</button>
+<a id="save" hidden download="IDEASTAGE.3dm">파일 다시 저장</a>
+</main>
+<script>
+const token=location.hash.slice(1)
+const endpoint='https://flxwmafcbzrpwhtpnzzc.supabase.co/functions/v1/ideastage-share'
+const $=id=>document.getElementById(id)
+const button=$('download'),save=$('save')
+let size=0
+function expired(){
+  $('title').textContent='사용할 수 없는 링크입니다'
+  $('status').textContent='링크가 만료되었거나 해제되었습니다. 보낸 사람에게 새 링크를 요청하세요.'
+  button.hidden=true
+}
+async function run(action){
+  button.disabled=true
+  try{
+    const res=await fetch(endpoint,{method:'POST',body:JSON.stringify({action,token}),credentials:'omit',
+      cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(120000)})
+    if([400,410].includes(res.status))return expired()
+    if(!res.ok)throw Error('connection')
+    if(action==='info'){
+      const info=await res.json()
+      size=info.size
+      $('title').textContent='IDEASTAGE.3dm'
+      const amount=size<1048576?Math.ceil(size/1024)+' KB':(size/1048576).toFixed(1)+' MB'
+      $('status').textContent='Rhino 8 · '+amount+' · '+new Date(info.expires).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})+'까지'
+      button.textContent='3DM 다운로드'
+      button.hidden=false
+    }else{
+      button.textContent='다운로드 준비 중…'
+      const file=await res.blob()
+      if(file.size!==size||!/^3D Geometry File Format +80$/.test(await file.slice(0,32).text()))throw Error('file')
+      save.href=URL.createObjectURL(file)
+      save.hidden=false
+      button.hidden=true
+      $('status').textContent='다운로드가 시작되지 않으면 아래 버튼을 누르세요.'
+      save.click()
+    }
+  }catch{
+    $('status').textContent='파일을 받지 못했습니다. 연결을 확인하고 다시 시도하세요.'
+    button.textContent='다시 시도'
+    button.hidden=false
+  }finally{button.disabled=false}
+}
+button.onclick=()=>run(size?'download':'info')
+if(/^\d{6}\.[a-f0-9]{64}$/.test(token))run('info')
+else expired()
+</script>
+</body>
+</html>

@@ -14,8 +14,8 @@ body.model{overflow:hidden}
 main{--top:max(10px,env(safe-area-inset-top),var(--hostTop,0px));--left:max(10px,env(safe-area-inset-left),var(--hostLeft,0px))}
 body.full main{--top:calc(max(80px,env(safe-area-inset-top),var(--hostTop,0px)) + 10px)}
 nav{top:var(--top);left:var(--left);flex-direction:column;border-radius:26px;max-height:calc(100% - var(--top) - var(--hostBottom,0px));overflow:auto;overscroll-behavior:contain}
-main{--right:max(10px,env(safe-area-inset-right),var(--hostRight,0px));--belowShare:calc(var(--top) + 56px)}
-body.inline main{--belowShare:calc(var(--top) + 114px)}
+main{--right:max(10px,env(safe-area-inset-right),var(--hostRight,0px));--belowShare:calc(var(--top) + 114px)}
+body.inline main{--belowShare:calc(var(--top) + 172px)}
 aside{position:absolute;right:var(--right);top:var(--top);display:flex;flex-direction:column;gap:14px}
 aside button{background:#ffffffed;box-shadow:0 3px 14px #00000015;border:1px solid #00000008}
 @media(hover:hover){aside button:hover{background:#eee}}
@@ -24,6 +24,8 @@ nav button,aside button{width:44px;height:44px;padding:0;flex:none;line-height:0
 nav button[hidden],aside button[hidden]{display:none}
 nav svg,aside svg,#resetFinish svg,#copySketch svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
 button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+#captureView{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:600 10px/12px system-ui;letter-spacing:-.04em}
+#captureView svg{width:20px;height:20px}
 #draw{position:relative}
 #draw.hasInk:after{content:"";position:absolute;right:5px;top:5px;width:6px;height:6px;border-radius:50%;background:currentColor}
 #cad[aria-busy=true] svg{display:none}
@@ -87,12 +89,12 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 body.sketch #draw{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px}
 body.sketch #draw svg{width:18px;height:18px}
 body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spacing:-.05em}
-#penSettings{position:absolute;top:calc(100% + 6px);left:0;display:flex;align-items:center;gap:10px;padding:5px 12px 5px 6px;border-radius:22px;background:white;box-shadow:0 2px 12px #0002}
+#penSettings,#eraserSettings{position:absolute;top:calc(100% + 6px);left:0;display:flex;align-items:center;gap:10px;padding:5px 12px 5px 6px;border-radius:22px;background:white;box-shadow:0 2px 12px #0002}
 @media(max-width:359px){#cameras button,#pens button{padding:0 6px;font-size:12px}#cameras{gap:0}#pens svg{display:none}}
 #penSettings #color{padding:4px;border-radius:50%;width:36px;height:36px;background:#eee}
 #color::-webkit-color-swatch-wrapper{padding:0}#color::-webkit-color-swatch{border-radius:50%;border:1px solid #0002}
-#penSettings #width{width:104px;height:36px;padding:0;accent-color:#161616;touch-action:none}
-#weight{font:600 12px system-ui;font-variant-numeric:tabular-nums}
+#penSettings #width,#eraserSize{width:104px;height:36px;padding:0;accent-color:#161616;touch-action:none}
+#weight,#eraserWeight{font:600 12px system-ui;font-variant-numeric:tabular-nums}
 #copySketch{background:#151515;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 10px/12px system-ui}
 #copySheet{width:min(90vw,640px);max-height:92dvh;border:0;border-radius:18px;padding:12px;text-align:center}
 #copySheet::backdrop{background:#0005}
@@ -149,6 +151,23 @@ body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spac
 #recovery button[hidden]{display:none}
 #recovery #askOriginal:not([hidden])~#retry{background:#fff;color:#161616;border:1px solid #ddd}
 @media(prefers-reduced-motion:reduce){#loadMark path,#loadBar:indeterminate{animation:none}}
+#eraserSettings{padding-left:12px}#eraserWeight{min-width:2ch;text-align:right}
+#cameras,#pens,#penSettings,#eraserSettings,#finishes{transform-origin:0 50%}
+#penSettings,#eraserSettings{transform-origin:20% 0}
+#finishes{transform-origin:50% 0}
+@media(prefers-reduced-motion:no-preference){
+  nav button,#pens button,#cameras button{transition:background-color .16s ease,color .16s ease,opacity .16s ease}
+  #exportSheet[open]{animation:sheet-in .22s cubic-bezier(.2,.75,.22,1)}
+  @keyframes sheet-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+}
+#exportSheet{max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}
+#exportFile{overflow-wrap:anywhere}
+#exportSheet small{display:block;color:#606267;font-size:11px;line-height:1.45;word-break:keep-all;margin:7px auto 12px}
+#exportSheet small[hidden],#linkResult[hidden]{display:none}
+#linkActions{display:flex;gap:6px}
+#fileUrl{font:13px/1.3 system-ui;user-select:text;-webkit-user-select:text;border:1px solid #dedfe1;padding:11px}
+#exportSheet #revokeLink{font-size:12px;font-weight:500;text-decoration:underline;background:transparent;min-height:34px;line-height:34px;color:#6d3733;margin-top:-7px}
+@media(max-height:450px){#exportSheet{padding:12px 18px}#exportSheet p{margin:5px auto}#exportSheet button{min-height:40px;line-height:40px}}
 </style>
 <main>
 <section id="setup" hidden><article>
@@ -181,6 +200,7 @@ body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spac
 <aside hidden aria-label="화면과 공유">
 <button id="expand" aria-label="확대" title="확대" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg></button>
 <button id="cad" aria-label="3DM 공유" title="3DM 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M7 11H4v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8h-3"/></svg></button>
+<button id="captureView" aria-label="뷰 캡처" title="뷰 캡처 · 클립보드에 복사"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4"/><path d="m6 15 4-4 3 3 2-2 3 3"/><circle cx="15" cy="8.5" r="1"/></svg><span>캡처</span></button>
 </aside>
 <nav hidden aria-label="모델 도구">
 <button id="orbit" aria-label="카메라" title="카메라" aria-controls="cameras" aria-expanded="false" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5H7l1.8-3h6.4l1.8 3h2.5a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5V9a2.5 2.5 0 0 1 2.5-2.5Z"/><circle cx="12" cy="13" r="4"/></svg></button>
@@ -197,10 +217,14 @@ body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spac
 </div>
 <div id="pens" role="group" aria-label="스케치 도구" hidden>
 <button id="penToggle" aria-pressed="true" aria-label="펜 색상과 굵기" title="펜 색상과 굵기" aria-controls="penSettings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>펜</button>
-<button id="erase" aria-label="지우개" title="지우개" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8zM9 8l9 9M12 20h9"/></svg>지우개</button>
+<button id="erase" aria-label="지우개" title="지우개 크기" aria-expanded="false" aria-controls="eraserSettings" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8zM9 8l9 9M12 20h9"/></svg>지우개</button>
 <div id="penSettings" hidden>
 <input type="color" id="color" value="#e7391e" aria-label="펜 색상">
 <input type="range" id="width" min="1" max="18" value="3" aria-label="선 굵기"><span id="weight">3</span>
+</div>
+<div id="eraserSettings" hidden>
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>
+<input type="range" id="eraserSize" min="4" max="96" value="16" step="1" aria-label="지우개 크기"><span id="eraserWeight">16</span>
 </div></div>
 <button id="studySettings" lang="en" hidden>Study settings</button>
 <div id="finishes" class="palette" hidden><select id="part" aria-label="부재 선택"></select><select id="finish" aria-label="적용할 재질"></select><input type="color" id="tint" aria-label="재질 색상"><button id="resetFinish" aria-label="재질 복원" title="재질 복원"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
@@ -210,7 +234,7 @@ body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spac
 <label>질감 강도<input id="grain" type="range" min="0" max="100"><span></span></label>
 </details><div id="notice" hidden></div></div>
 <small id="kind"></small>
-<dialog id="copySheet" aria-label="스케치 복사 안내">
+<dialog id="copySheet" aria-label="이미지 복사 안내">
 <img id="copyImage" alt="모델과 스케치">
 <p>자동 복사가 차단됐습니다. 이미지를 길게 누르거나 우클릭해 복사한 뒤 채팅에 붙여넣으세요.</p>
 <button id="closeCopy">닫기</button>
@@ -221,6 +245,13 @@ body.sketch #draw span{display:block;font-size:10px;line-height:12px;letter-spac
 <p id="exportFile"></p>
 <p id="exportInfo" role="status"></p>
 <button id="nativeShare" class="primary" hidden>3DM 파일 보내기</button>
+<button id="makeLink">3DM 링크 만들기</button>
+<small id="linkNote">링크를 가진 누구나 7일간 다운로드할 수 있습니다.</small>
+<div id="linkResult" hidden>
+<input readonly id="fileUrl" aria-label="3DM 다운로드 주소" spellcheck="false">
+<div id="linkActions"><button id="copyLink" class="primary">링크 복사</button><button id="sendLink">링크 공유</button></div>
+<small id="expiry"></small><button id="revokeLink">공유 링크 해제</button>
+</div>
 <button id="saveFile">3DM 파일 저장</button>
 <button id="zipShare" hidden>ZIP으로 공유</button>
 </dialog>
