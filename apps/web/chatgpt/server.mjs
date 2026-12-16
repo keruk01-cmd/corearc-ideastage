@@ -43,7 +43,7 @@ export function rpc({method,id,params}){
   switch(method){
     case 'initialize':return reply({
       protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)?params.protocolVersion:'2025-11-25',
-      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.6.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
+      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.7.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
     })
     case 'ping':return reply({})
     case 'resources/list':return reply({resources:[resource]})

@@ -614,7 +614,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.6.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.7.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai

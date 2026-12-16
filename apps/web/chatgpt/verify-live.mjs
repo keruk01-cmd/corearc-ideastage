@@ -37,9 +37,11 @@ assert.equal(serverInfo.version,manifest.version)
 assert.deepEqual(tools.map(t=>t.name).sort(),['review_3dm_bytes','review_file'])
 const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
+const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8'))
+assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-ea75670d1bac.html'
+const oldUri='ui://ideastage/model-cfeb4f84356b.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -68,7 +70,10 @@ try{
     const frame=document.querySelector('iframe')
     window.onmessage=({data})=>{
       const send=payload=>frame.contentWindow.postMessage({jsonrpc:'2.0',...payload},'*')
-      if(data.method==='ui/initialize')send({id:1,result:{hostContext:{displayMode:'inline'}}})
+      if(data.method==='ui/initialize'){
+        window.widgetInfo=data.params.appInfo
+        send({id:1,result:{hostContext:{displayMode:'inline'}}})
+      }
       if(data.method==='ui/notifications/initialized')send({method:'ui/notifications/tool-result',params:inline})
       if(data.method==='ui/message')window.sent=true
       if(data.method==='ui/update-model-context'){
@@ -81,6 +86,8 @@ try{
   },{inline,html})
   const frame=page.frameLocator('iframe')
   await frame.locator('#policy[open]').waitFor({timeout:8000})
+  assert.deepEqual(await page.evaluate(()=>window.widgetInfo),{name:serverInfo.name,version:manifest.version})
+  console.log('PASS widget, server and plugin versions match',manifest.version)
   await frame.locator('#closePolicy').tap()
   console.log('PASS optional research dialog on first visible model')
   await frame.locator('#expand').tap()
@@ -169,7 +176,7 @@ try{
     const g=doc.objects().get(i).geometry()
     assert(g instanceof rhino.NurbsSurface&&g.isValid)
   }
-  console.log('PASS Rhino 8 NURBS material download',doc.objects().count)
+  console.log('PASS unchanged Rhino 8 NURBS original download',doc.objects().count)
   doc.delete()
   await page.goto(root+'/ideastage')
   assert(await page.locator('#root').count())
