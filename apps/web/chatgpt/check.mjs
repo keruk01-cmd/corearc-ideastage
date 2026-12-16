@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import initRhino from 'rhino3dm'
 import {sampled,planarTrim} from './display-geometry.mjs'
 import {createHash,randomBytes} from 'node:crypto'
+import {Writable} from 'node:stream'
 import {archive} from './archive.mjs'
 import {allowedFile} from './transfer.mjs'
 assert(!allowedFile('https://example.org/file'))
@@ -140,7 +141,11 @@ try{
      const reply=data=>frame.contentWindow.postMessage({jsonrpc:'2.0',...data},'*')
      if(e.data.method==='ui/initialize')reply({id:1,result:{hostCapabilities:{message:{}},hostContext:{displayMode:'inline'}}})
      if(e.data.method==='ui/notifications/initialized')reply({method:'ui/notifications/tool-result',params:result})
-     if(e.data.method==='ui/message')window.sent=true
+     if(e.data.method==='ui/message'){
+       window.sent=true
+       window.requests=(window.requests||0)+1
+       reply({id:e.data.id,result:{}})
+     }
      if(e.data.method==='ui/update-model-context'){
        window.contextLength=e.data.params.content[1]?.data.length??0
        reply({id:e.data.id,result:{}})
@@ -176,6 +181,7 @@ try{
  await idOnly()
  await intro.locator('#retry').waitFor({timeout:9000})
  assert.match(await intro.locator('#status').innerText(),/\[T01\]/)
+ await page.frameLocator('iframe').locator('main').screenshot({path:'dist/connect-error.png'})
  assert.equal(await intro.locator('#openLocal').count(),0)
  assert(await intro.locator('#choose').isHidden())
  await intro.locator('#retry').tap()
@@ -192,6 +198,19 @@ try{
  assert(await intro.locator('#recovery').isHidden())
  assert.equal(pilotCalls.length,0)
  console.log('PASS T01, retry with delayed URL, automatic delayed metadata recovery without file selection')
+ await idOnly()
+ await intro.locator('#status').evaluate(()=>{
+   window.openai={getFileDownloadUrl:async()=>{throw Error('unavailable')}}
+ })
+ await intro.getByText(/\[T02\]/).waitFor()
+ await intro.locator('#retry').tap()
+ await intro.locator('#askOriginal').waitFor()
+ assert(!await page.evaluate(()=>window.sent))
+ await intro.locator('#askOriginal').tap()
+ await intro.getByText(/새 뷰어를 확인/).waitFor()
+ assert.equal(await page.evaluate(()=>window.requests),1)
+ await page.evaluate(()=>{window.sent=false})
+ console.log('PASS T02 with rejected file URL helper and explicit user-requested new reference')
  for(const knownSize of [true,false]){
    await idOnly()
    await intro.locator('#status').evaluate((el,{data,knownSize})=>{
@@ -210,6 +229,7 @@ try{
    },{data:shown._meta.fileBytes,knownSize})
    await intro.getByText(knownSize?/다운로드 중 (49|50)%/:/다운로드 중 .* [KM]iB/).waitFor()
    assert.equal(await intro.locator('#loadBar').evaluate(b=>b.hasAttribute('value')),knownSize)
+   if(knownSize)await intro.locator('main').screenshot({path:'dist/transfer-progress.png'})
    await intro.locator('#status').evaluate(()=>window.completeDownload())
    await intro.locator('#orbit').waitFor()
    assert(await intro.locator('#loadBar').isHidden())
@@ -233,17 +253,50 @@ try{
  const fallback={setHeader(){},status(){return this},json(value){this.result=value.result}}
  const realFetch=globalThis.fetch
  try{
-   const noisy=Buffer.concat([bytes,randomBytes(2200000)])
+   const fixture=rhino.File3dm.fromByteArray(bytes)
+   for(let i=0;i<20;i++)fixture.strings().set('sample'+i,randomBytes(120000).toString('hex'))
+   const noisy=Buffer.from(fixture.toByteArray())
+   fixture.delete()
    globalThis.fetch=async()=>new Response(noisy)
    await handler({method:'POST',headers:{'content-type':'application/json'},body:{
      jsonrpc:'2.0',id:17,method:'tools/call',params:{name:'review_file',arguments:{
        file:{file_id:'file_test',file_name:'test.3dm',download_url:'https://files.openai.com/signed-test'}
      }}
    }},fallback)
+   assert(fallback.result._meta.relayTicket)
+   const stream=async body=>{
+     const chunks=[],headers={}
+     const res=Object.assign(new Writable({write(data,encoding,cb){chunks.push(data);cb()}}),{
+       setHeader(k,v){headers[k]=v},status(n){this.code=n;return this}
+     })
+     await handler({method:'POST',headers:{'content-type':'text/plain;charset=UTF-8'},body},res)
+     return {status:res.code||200,headers,body:Buffer.concat(chunks)}
+   }
+   const ticket=fallback.result._meta.relayTicket
+   assert.equal((await stream(ticket.slice(0,30)+'Xx'+ticket.slice(32)+'AA')).status,410)
+   assert.equal((await stream('https://files.openai.com/test')).status,410)
+   const url='https://corearc.kr/api/ideastage-mcp'
+   let downloads=0
+   await page.route(url,async route=>{
+     assert.equal(route.request().method(),'POST')
+     const response=await stream(route.request().postData())
+     assert(noisy.equals(response.body))
+     downloads++
+     await route.fulfill(response)
+   })
+   await page.setContent('<iframe width="460" height="440"></iframe>')
+   await mountWidget(fallback.result)
+   await intro.locator('#orbit').waitFor({timeout:18000})
+   assert.equal(downloads,1)
+   const download=page.waitForEvent('download')
+   await intro.locator('#original').click()
+   assert(noisy.equals(await readFile(await (await download).path())))
+   await page.unroute(url)
+   console.log('PASS S02 encrypted fallback, no host URL helper, exact Rhino original, invalid ticket rejected',noisy.length)
  }finally{globalThis.fetch=realFetch}
  assert.equal(fallback.result.structuredContent.relayCode,'S02')
  assert(!JSON.stringify(fallback.result).includes('signed-test'))
- await expectCode(fallback.result,'S02')
+ await expectCode({...fallback.result,_meta:{}},'S02')
  assert(await intro.locator('#retry').isVisible())
  await expectCode(direct(Buffer.from('3D Geometry File Format invalid')),'M01')
  console.log('PASS signed-byte mismatch, invalid input, relay capacity and unreadable archive diagnostics')

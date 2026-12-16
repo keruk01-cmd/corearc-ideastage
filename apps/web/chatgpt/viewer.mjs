@@ -480,6 +480,8 @@ function show(url){
   }
 }
 let lastSource,toolInput,lastResult,lastMeta,pending,cancelTransfer
+let canMessage=false,requestedRetry=false
+const requestText='방금 만든 3DM 원본을 새 파일 참조로 IDEASTAGE에서 다시 열어줘.'
 function progress(label,done=0,total=0){
   const bar=$('loadBar')
   bar.hidden=false
@@ -491,11 +493,18 @@ function progress(label,done=0,total=0){
     bar.removeAttribute('value')
     if(done)detail=done<104858?' '+Math.ceil(done/1024)+' KiB':' '+(done/1048576).toFixed(1)+' MiB'
   }
-  $('status').textContent=label+detail
+  $('status').textContent=label
+  if(detail){
+    const value=document.createElement('span')
+    value.textContent=detail
+    $('status').append(value)
+  }
 }
 function picker(message){
+  $('loadingPanel').classList.remove('problem')
   $('loadBar').hidden=true
   $('recovery').hidden=$('retry').hidden=true
+  $('askOriginal').hidden=true
   $('remedy').textContent=''
   $('setup').hidden=embedded
   $('status').hidden=!embedded
@@ -507,17 +516,31 @@ function report(code){
   code=error.code
   picker(error.message)
   if(!embedded)return
+  $('loadingPanel').classList.add('problem')
+  const category=document.createElement('b')
+  const [heading,detail]=error.message.split(' · ')
+  category.textContent=heading
+  $('status').replaceChildren(category,document.createTextNode(detail))
   const reconnect=!!lastSource&&code!=='S03'&&!code.startsWith('M')
   $('retry').hidden=$('recovery').hidden=!reconnect
   const remedy={
     S01:'다른 앱을 닫고 다시 연결해 주세요.',
-    S02:'대화에서 같은 3DM의 새 파일 연결을 요청해 주세요.',
+    S02:'이전 카드에 중계 정보가 없습니다. 같은 대화에서 원본을 다시 열어 달라고 요청해 주세요.',
+    T02:'이 대화에서 “방금 만든 3DM을 IDEASTAGE로 다시 열어줘”라고 요청해 주세요.',
+    T11:'이전 연결은 재사용할 수 없습니다. 같은 대화에서 원본을 다시 열어 달라고 요청해 주세요.',
     S03:'이 대화에서 원본 3DM으로 다시 열어 달라고 요청해 주세요.',
     M:'이 코드를 알려 주고 같은 대화에서 모델 수정을 요청해 주세요.',
     T:'계속되면 이 대화에서 같은 3DM을 다시 연결해 달라고 요청해 주세요.',
     V:'계속되면 화면에 표시된 오류 코드를 알려 주세요.'
   }
   $('remedy').textContent=remedy[code]||remedy[code[0]]
+  if((requestedRetry||code==='T11')&&['T01','T02','T04','T08','T10','T11','T13','T14','S02'].includes(code)){
+    $('remedy').textContent='“'+requestText+'”'
+    if(canMessage||typeof window.openai?.sendFollowUpMessage==='function'){
+      $('retry').hidden=true
+      $('recovery').hidden=$('askOriginal').hidden=false
+    }
+  }
 }
 async function resolveFile(source){
   if(source instanceof File)return source
@@ -529,7 +552,7 @@ async function resolveFile(source){
       inlineError=e
     }
   }
-  if(!source.fileId&&!source.url)fail('T08')
+  if(!source.fileId&&!source.url&&!source.relayTicket)fail('T08')
   const controller=new AbortController()
   cancelTransfer=()=>controller.abort()
   let timer
@@ -537,7 +560,7 @@ async function resolveFile(source){
     if(controller.signal.aborted)return
     clearTimeout(timer)
     timer=setTimeout(cancelTransfer,30000)
-    progress('원본 다운로드 중',done,total)
+    progress(done?'원본 다운로드 중':source.relayTicket?'원본 연결 중':'파일 주소 확인 중',done,total)
   }
   received(0,0)
   try{
@@ -589,12 +612,43 @@ async function openFile(source){
   }
 }
 $('retry').onclick=()=>{
+  requestedRetry=true
   const host=window.openai
   const result=host?.toolOutput
   const data=result?.structuredContent||result
   const meta=host?.toolResponseMetadata||result?._meta
-  if(meta?.fileBytes&&data?.fileId&&data.fileId===lastSource?.fileId)return receive(data,meta)
+  const input=host?.toolInput?.file
+  if((meta?.fileBytes||meta?.relayTicket)&&(!data?.fileId||data.fileId===lastSource?.fileId))return receive(data,meta)
+  if(input?.file_id===lastSource?.fileId&&input?.download_url)lastSource.url=input.download_url
   openFile(lastSource)
+}
+$('askOriginal').onclick=async()=>{
+  const button=$('askOriginal')
+  if(button.disabled||activeUrl||loading)return
+  button.disabled=true
+  try{
+    if(canMessage){
+      const id=++seq
+      await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>finish(false),8000)
+        function finish(ok){
+          clearTimeout(timer)
+          window.removeEventListener('message',reply)
+          if(ok)resolve()
+          else reject(Error('message'))
+        }
+        function reply(e){
+          if(e.source===parent&&e.data?.jsonrpc==='2.0'&&e.data.id===id)
+            finish(!!e.data.result&&!e.data.error&&!e.data.result.isError)
+        }
+        window.addEventListener('message',reply)
+        post('ui/message',{role:'user',content:[{type:'text',text:requestText}]},id)
+      })
+    }else await window.openai.sendFollowUpMessage({prompt:requestText})
+    if(!activeUrl&&!loading)$('remedy').textContent='대화에서 새 뷰어를 확인해 주세요.'
+  }catch{
+    if(!activeUrl&&!loading)$('remedy').textContent='대화에서 직접 요청해 주세요. “'+requestText+'”'
+  }finally{button.hidden=true;button.disabled=false}
 }
 $('choose').onclick=()=>$('file').click()
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
@@ -603,7 +657,7 @@ function receive(data,meta){
   if(data?.errorCode){if(!loading)report(known(data.errorCode)?data.errorCode:'T07');return}
   if(data?.fileId&&lastResult?.fileId&&data.fileId!==lastResult.fileId)lastMeta=null
   if(data)lastResult=data
-  if(meta?.fileBytes)lastMeta=meta
+  if(meta?.fileBytes||meta?.relayTicket)lastMeta=meta
   data=lastResult||{}
   meta=lastMeta||{}
   const args=toolInput||window.openai?.toolInput||{}
@@ -614,15 +668,17 @@ function receive(data,meta){
   if(direct&&args.base64.length>1800000&&!meta.fileBytes)return report('S03')
   const fileBytes=meta.fileBytes||(direct?args.base64:undefined)
   const relayCode=data.relayCode||(data.inline&&!fileBytes?'T10':undefined)
-  const source={fileId,fileName,fileBytes,url,byteLength:meta.byteLength,encoding:meta.encoding,sha256:meta.sha256||(direct?args.sha256:undefined),relayCode}
+  const relayTicket=typeof meta.relayTicket==='string'?meta.relayTicket:undefined
+  const source={fileId,fileName,fileBytes,url,relayTicket,byteLength:meta.byteLength,encoding:meta.encoding,sha256:meta.sha256||(direct?args.sha256:undefined),relayCode}
   if(loading){
-    if(!lastSource?.fileBytes&&(fileBytes||url&&url!==lastSource?.url&&!pending?.fileBytes)){
+    const freshRelay=relayTicket&&relayTicket!==lastSource?.relayTicket
+    if(!lastSource?.fileBytes&&(fileBytes||!pending?.fileBytes&&(freshRelay||url&&url!==lastSource?.url))){
       pending=source
       cancelTransfer?.()
     }else if(relayCode&&lastSource?.fileId===fileId)lastSource.relayCode=relayCode
     return
   }
-  if(fileBytes||fileId)return openFile(source)
+  if(fileBytes||fileId||relayTicket)return openFile(source)
   if(data.preview||data.obj||args.obj||data.url||data.picker)return report('T09')
   if(relayCode)report(relayCode)
 }
@@ -672,6 +728,7 @@ if(embedded){
     if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
     const {method,params,id,result,error}=e.data
     if(id===1&&result){
+      canMessage=!!result.hostCapabilities?.message
       post('ui/notifications/initialized',{})
       context(result.hostContext)
       post('ui/notifications/size-changed',{height:410})
@@ -689,7 +746,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.8.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.8.1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai
@@ -702,7 +759,8 @@ if(embedded){
   window.addEventListener('openai:set_globals',legacy);legacy()
   for(const delay of [250,1200,3500,6500,12000,24000])setTimeout(()=>{
     const host=window.openai
-    const newerBytes=host?.toolResponseMetadata?.fileBytes||host?.toolOutput?._meta?.fileBytes
+    const freshMeta=host?.toolResponseMetadata||host?.toolOutput?._meta
+    const newerBytes=freshMeta?.fileBytes||freshMeta?.relayTicket&&freshMeta.relayTicket!==lastSource?.relayTicket
     const input=host?.toolInput?.file
     const newerLink=input?.file_id===lastSource?.fileId&&input?.download_url&&input.download_url!==lastSource?.url
     if(!activeUrl&&(!lastSource||!lastSource.fileBytes&&(newerBytes||newerLink)))legacy()

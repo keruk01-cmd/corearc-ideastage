@@ -19,4 +19,5 @@ await writeFile('dist/ideastage/view.webmanifest',JSON.stringify({
   }))
 }))
 await build({...options,entryPoints:['server.mjs'],platform:'node',format:'esm',outfile:'dist/api/ideastage-mcp.mjs',
+  banner:{js:"import {createRequire} from 'node:module';const require=createRequire(import.meta.url);"},
   plugins:[{name:'widget',setup(b){b.onLoad({filter:/index\.html$/},()=>({loader:'text',contents:html}))}}]})

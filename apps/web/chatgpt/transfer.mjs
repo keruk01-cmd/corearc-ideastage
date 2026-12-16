@@ -51,8 +51,33 @@ async function getBlob(url,signal,progress){
   if(!(await file.slice(0,24).text()).startsWith('3D Geometry File Format'))fail('T07')
   return file
 }
+async function fromRelay(ticket,signal,progress){
+  const response=await fetch('https://corearc.kr/api/ideastage-mcp',{
+    method:'POST',headers:{'Content-Type':'text/plain'},body:ticket,signal,
+    credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'
+  })
+  if(response.status===410)fail('T11')
+  if(response.status===403)fail('T04')
+  if(response.status===422)fail('T07')
+  if(!response.ok||!response.body)fail('T12')
+  const total=Number(response.headers.get('x-archive-bytes'))
+  const file=await collect(response.body,progress,total,total>0)
+  if(!(await file.slice(0,24).text()).startsWith('3D Geometry File Format'))fail('T07')
+  return file
+}
 export async function downloadOriginal(source,signal,progress=()=>{}){
-  let reason,requested=false,rejected=false,used
+  let reason,requested=false,rejected=false,used,bridgeCode='T02',relayError
+  if(source.relayTicket){
+    for(let i=0;i<2;i++){
+      try{return await fromRelay(source.relayTicket,signal,progress)}
+      catch(e){
+        if(signal.aborted)throw e
+        relayError=e instanceof ReviewError?e:new ReviewError('T12')
+        if(relayError.code!=='T12'||i===1)break
+        await pause(450)
+      }
+    }
+  }
   const api=()=>window.openai?.getFileDownloadUrl
   const attempt=async url=>{
     if(!url||signal.aborted)return
@@ -80,17 +105,19 @@ export async function downloadOriginal(source,signal,progress=()=>{}){
       try{
         ref=await Promise.race([
           window.openai.getFileDownloadUrl({fileId:source.fileId}),
-          new Promise((_,reject)=>{timer=setTimeout(reject,3500)})
+          new Promise((_,reject)=>{timer=setTimeout(()=>reject(new ReviewError('T13')),6000)})
         ])
-      }catch{}finally{clearTimeout(timer)}
+        if(!ref)bridgeCode='T14'
+      }catch(e){bridgeCode=e?.code==='T13'?'T13':'T02'}finally{clearTimeout(timer)}
       const blob=await attempt(typeof ref==='string'?ref:ref?.downloadUrl||ref?.download_url)
       if(blob)return blob
     }
-    if(delay>=900&&reason)break
+    if(delay>=900&&(reason||requested)||delay>=300&&bridgeCode==='T13')break
   }
   if(reason)throw reason
+  if(relayError)throw relayError
   if(rejected)fail('T03')
   if(known(source.relayCode))fail(source.relayCode)
-  if(requested)fail('T02')
+  if(requested)fail(bridgeCode)
   fail('T01')
 }

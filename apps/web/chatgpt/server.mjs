@@ -1,4 +1,5 @@
 import html from './index.html'
+import {seal,streamArchive,upstream} from './relay.mjs'
 import {allowedFile as approved} from './transfer.mjs'
 const version=html.match(/name="build" content="([a-f0-9]+)"/)[1]
 const uri='ui://ideastage/model-'+version+'.html'
@@ -47,7 +48,7 @@ export function rpc({method,id,params}){
   switch(method){
     case 'initialize':return reply({
       protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)?params.protocolVersion:'2025-11-25',
-      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.8.0',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
+      capabilities:{tools:{},resources:{}},instructions:rule+originalOnly,serverInfo:{name:'IDEASTAGE',version:'1.8.1',icons:[{src:'https://corearc.kr/ideastage/icons/icon-512-27ea6d8e90.png',mimeType:'image/png',sizes:['512x512']}]}
     })
     case 'ping':return reply({})
     case 'resources/list':return reply({resources:[resource]})
@@ -83,22 +84,8 @@ async function attach(result,file){
   const controller=new AbortController()
   const timer=setTimeout(()=>controller.abort(),8500)
   try{
-    let url=file.download_url,response
-    for(let hop=0;hop<3;hop++){
-      if(!approved(url))return fallback('T03')
-      const options={redirect:'manual',credentials:'omit',signal:controller.signal}
-      response=await fetch(url,options)
-      // A newly created archive can briefly be unavailable. Keep the original deadline.
-      if(hop===0&&[404,502,503,504].includes(response.status)&&!response.headers.has('retry-after')){
-        await response.body?.cancel()
-        await new Promise(resolve=>setTimeout(resolve,400))
-        response=await fetch(url,options)
-      }
-      if(![301,302,303,307,308].includes(response.status))break
-      const location=response.headers.get('location')
-      if(!location)return fallback('T05')
-      url=new URL(location,url).href
-    }
+    const response=await upstream(file.download_url,controller.signal)
+    if(!response)return fallback('T03')
     if(!response.ok||!response.body)return fallback([401,403,404,410].includes(response.status)?'T04':'T05')
     // Limit only the inline response. A large archive can still stream directly to the viewer.
     const digest=createHash('sha256'),raw=[],packed=[]
@@ -132,6 +119,8 @@ async function attach(result,file){
 }
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store')
+  if(req.method==='POST'&&req.headers['content-type']?.split(';')[0]==='text/plain')
+    return streamArchive(req,res)
   if(req.headers.origin && !['https://chatgpt.com','https://corearc.kr'].includes(req.headers.origin))return res.status(403).end()
   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).end()}
   if(!req.headers['content-type']?.startsWith('application/json'))return res.status(415).end()
@@ -139,7 +128,14 @@ export default async function handler(req,res){
     const body=req.body
     if(!body||body.jsonrpc!=='2.0'||JSON.stringify(body).length>2000000)return res.status(400).end()
     const result=rpc(body)
-    if(result?.result?.structuredContent?.fileId)await attach(result.result,body.params.arguments.file)
+    if(result?.result?.structuredContent?.fileId){
+      const file=body.params.arguments.file
+      await attach(result.result,file)
+      const info=result.result.structuredContent
+      if(['S02','T05','T06'].includes(info.relayCode)){
+        result.result._meta.relayTicket=await seal(file.download_url)
+      }
+    }
     return result?res.status(200).json(result):res.status(202).end()
   }catch{return res.status(400).end()}
 }

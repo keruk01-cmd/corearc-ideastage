@@ -43,6 +43,12 @@ for(const key of ['logo','composerIcon']){
   assert(png.equals(await readFile('plugin/'+manifest.interface[key])),key+' differs from live MCP icon')
 }
 console.log('PASS live MCP logo matches both plugin icons')
+const badTicket=await fetch(root+'/api/ideastage-mcp',{method:'POST',redirect:'error',
+  headers:{'Content-Type':'text/plain;charset=UTF-8',Origin:'https://widget.test'},body:'invalid'})
+assert.equal(badTicket.status,410)
+assert.equal(badTicket.headers.get('access-control-allow-origin'),'*')
+assert.match(badTicket.headers.get('cache-control'),/no-store/)
+console.log('PASS cross-origin relay rejects invalid tickets and disables caching')
 assert.deepEqual(tools.map(t=>t.name).sort(),['review_3dm_bytes','review_file'])
 const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
@@ -50,7 +56,7 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-2e18489da9b4.html'
+const oldUri='ui://ideastage/model-c104929b0d58.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
