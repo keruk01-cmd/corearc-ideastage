@@ -56,13 +56,13 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-c104929b0d58.html'
+const oldUri='ui://ideastage/model-824d25c7af4e.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
 assert.equal(tool.name,'review_file')
 assert(tools.every(t=>t.description.includes('USDZ')&&t.description.includes('Deliver only')))
-assert(html.includes('연구 참여'))
+assert(html.includes('IDEASTAGE Usage Study'))
 assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['file'])
 assert((await call('tools/call',{name:tool.name,arguments:{}})).isError)
 assert((await call('tools/call',{name:'review_preview',arguments:{obj:'v 0 0 0'}})).isError)
@@ -162,6 +162,8 @@ try{
       }
       frame.srcdoc=html
     },{method,params,html})
+    // A restored sketch hides material controls until the user returns to orbit.
+    await frame.locator('#orbit').tap()
     await frame.locator('#materials').tap()
     assert.equal(await frame.locator('#tint').inputValue(),'#faf9f5')
     console.log('PASS live preview from '+method+' alone')
@@ -180,10 +182,11 @@ try{
   await page.waitForSelector('#ink.on')
   assert(await page.isEnabled('#undo'))
   await page.tap('#undo')
+  await page.tap('#orbit')
   await page.tap('#materials')
   await page.touchscreen.tap(256,384)
   const file=page.waitForEvent('download')
-  await page.tap('#original')
+  await page.tap('#cad')
   const download=await file
   assert(buffer.equals(await readFile(await download.path())))
   const doc=rhino.File3dm.fromByteArray(await readFile(await download.path()))

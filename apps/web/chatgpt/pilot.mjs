@@ -18,10 +18,9 @@ async function request(action,key,extra={}){
 }
 function sync(){
   const state=read()
-  $('pilot').textContent=state?.enabled?'연구 공유 중':state?'철회 재시도':'연구 참여'
-  $('pilot').setAttribute('aria-pressed',String(!!state?.enabled))
-  $('consent').textContent=state?'공유 중지 및 기존 사례 삭제':'동의하고 자동 공유 켜기'
-  $('pilotInfo').textContent=state?.enabled?'이 기기에서 '+new Date(state.until).toLocaleDateString('ko-KR')+'까지 참여 중입니다.':'참여하지 않아도 모든 기능을 쓸 수 있습니다.'
+  $('studySettings').hidden=!state
+  $('consent').textContent=state?'Stop sharing & delete samples':'ACCEPT'
+  $('pilotInfo').textContent=state?.enabled?'Sharing until '+new Date(state.until).toLocaleDateString('en-US')+'.':state?'Sharing is off. Retry deletion.':''
 }
 export function initPilot(){
   sync()
@@ -54,12 +53,13 @@ export function initPilot(){
   }
   window.addEventListener('storage',sync)
   window.addEventListener('pageshow',sync)
-  $('pilot').onclick=()=>openPolicy()
+  $('studySettings').onclick=()=>openPolicy()
+  dialog.addEventListener('close',()=>{try{localStorage.setItem(seen,'1')}catch{}})
   $('closePolicy').onclick=()=>$('policy').close()
   $('consent').onclick=async()=>{
     const prior=read()
     $('consent').disabled=true
-    $('pilotInfo').textContent='처리 중…'
+    $('pilotInfo').textContent='Please wait…'
     try{
       if(prior){
         localStorage.setItem(store,JSON.stringify({...prior,enabled:false}))
@@ -74,15 +74,15 @@ export function initPilot(){
         localStorage.setItem(store,JSON.stringify({enabled:true,key,until}))
       }
       sync()
-      $('pilotInfo').textContent=prior?'공유를 중지하고 기존 사례를 삭제했습니다.':'자동 공유를 켰습니다. 언제든 중지할 수 있습니다.'
+      dialog.close()
     }catch{
       sync()
-      $('pilotInfo').textContent=prior?'철회 확인 실패 · 연결 후 다시 시도해 주세요.':'활성화 실패 · 연결과 저장 권한을 확인하세요.'
+      $('pilotInfo').textContent=prior?'Could not confirm deletion. Please retry.':'Could not join. Check your connection and storage settings.'
     }finally{$('consent').disabled=false}
   }
 }
 // Capture only submitted ink. No model pixels, raw stroke history or drafts.
-export function pilotSample(canvas,memo){
+export function pilotSample(canvas){
   const state=read()
   if(!state?.enabled)return
   for(const size of [800,512,320]){
@@ -92,14 +92,14 @@ export function pilotSample(canvas,memo){
     image.height=Math.max(1,Math.floor(canvas.height*scale))
     image.getContext('2d').drawImage(canvas,0,0,image.width,image.height)
     const ink=image.toDataURL().split(',')[1]
-    if(ink.length<=180000)return {key:state.key,id:crypto.randomUUID(),memo,ink}
+    if(ink.length<=180000)return {key:state.key,id:crypto.randomUUID(),ink}
   }
 }
 export async function submitSample(sample){
   const state=read()
   if(!sample||!state?.enabled||state.key!==sample.key)return
-  const {id,memo,ink}=sample
-  await request('submit',state.key,{id,memo,ink})
+  const {id,ink}=sample
+  await request('submit',state.key,{id,ink})
   return id
 }
 export async function removeSample(id){

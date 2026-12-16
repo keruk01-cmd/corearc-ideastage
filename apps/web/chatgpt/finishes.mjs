@@ -96,9 +96,9 @@ export function relief(item,kind,amount){
 
 // Geometry and source materials remain untouched, including on export.
 export function selection(){
-  const fill=new T.MeshBasicMaterial({color:0x079eff,depthWrite:false,transparent:true,opacity:.12,
+  const fill=new T.MeshBasicMaterial({color:0xffffff,depthWrite:false,transparent:true,opacity:.17,
     side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
-  const line=new T.LineBasicMaterial({color:0x0082ed,depthWrite:false})
+  const line=new T.LineBasicMaterial({color:0x181818,depthWrite:false})
   const overlays=[]
   return items=>{
     for(const o of overlays){o.removeFromParent();if(o.isLineSegments)o.geometry.dispose()}

@@ -5,10 +5,10 @@
 <meta name="build" content="__BUILD_ID__">
 <title>IDEASTAGE · 3D</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#efefec;color:#222;font:14px system-ui;user-select:none}
+*{box-sizing:border-box}body{margin:0;background:#f2f2f2;color:#222;font:14px system-ui;user-select:none}
 main{height:100dvh;position:relative;overflow:hidden}body.inline main{height:410px}
 canvas{position:absolute;inset:0;touch-action:none}#ink{pointer-events:none}#ink.on{pointer-events:auto;cursor:crosshair}
-nav,aside{position:absolute;display:flex;gap:3px;padding:4px;background:#ffffffed;box-shadow:0 3px 18px #161a2414;border-radius:24px}
+nav,aside{position:absolute;display:flex;gap:3px;padding:4px;background:#ffffffed;box-shadow:0 3px 18px #00000014;border-radius:24px}
 html,body,main,canvas{overscroll-behavior:none}
 body.model{overflow:hidden}
 main{--top:max(10px,env(safe-area-inset-top),var(--hostTop,0px));--left:max(10px,env(safe-area-inset-left),var(--hostLeft,0px))}
@@ -17,12 +17,12 @@ nav{top:var(--top);left:var(--left);flex-direction:column;border-radius:18px;max
 aside{right:max(10px,env(safe-area-inset-right),var(--hostRight,0px));top:var(--top)}
 nav button,aside button{padding:0 11px}
 nav button{min-width:62px;flex-shrink:0}
-#attachment{position:absolute;top:calc(var(--top) + 54px);right:max(10px,var(--hostRight,0px));width:146px;padding:5px;background:white;border-radius:14px;box-shadow:0 3px 18px #161a2414;text-align:center}
-#attachment img{display:block;width:100%;height:86px;object-fit:contain;border-radius:10px;background:#efefec}
-#attachment button{position:absolute;top:-4px;right:-4px;width:32px;line-height:32px;background:#242522;color:white;padding:0;font-size:20px}
+#attachment{position:absolute;top:calc(var(--top) + 54px);right:max(10px,var(--hostRight,0px));width:146px;padding:5px;background:white;border-radius:14px;box-shadow:0 3px 18px #00000014;text-align:center}
+#attachment img{display:block;width:100%;height:86px;object-fit:contain;border-radius:10px;background:#f2f2f2}
+#attachment button{position:absolute;top:-4px;right:-4px;width:32px;line-height:32px;background:#171717;color:white;padding:0;font-size:20px}
 #attachment small{font-size:11px}body.sketch #attachment,#finishes:not([hidden])~#attachment{display:none}
-#expand{background:#232523;color:white}
-.palette{position:absolute;top:calc(var(--top) + 58px);left:calc(var(--left) + 88px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px;background:#fffe;border-radius:16px;box-shadow:0 3px 18px #161a2414;max-width:calc(100% - 122px)}
+#expand{background:#171717;color:white}
+.palette{position:absolute;top:calc(var(--top) + 58px);left:calc(var(--left) + 88px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px;background:#fffe;border-radius:16px;box-shadow:0 3px 18px #00000014;max-width:calc(100% - 122px)}
 .palette button{padding:0 10px}.palette input{width:44px;padding:2px;height:38px;touch-action:none}
 #width{width:84px}#weight{width:23px;text-align:center}
 #finish,#part{max-width:150px;font:600 14px system-ui;border:none;background:#eee;border-radius:12px;padding:9px}
@@ -36,23 +36,23 @@ nav button,aside button,.palette button{line-height:36px;padding:0 8px}
 }
 @media(max-height:480px){body.full main{--top:max(40px,var(--hostTop,0px))}nav{max-height:calc(100dvh - var(--top) - 102px);overflow:auto}}
 button,a{font:600 13px system-ui;border:0;white-space:nowrap;padding:0 clamp(9px,2vw,16px);border-radius:22px;background:none;color:inherit;line-height:42px;text-decoration:none;cursor:pointer}
-button:hover,a:hover{background:#0001}button[aria-pressed=true]{background:#252624;color:white}#draw[aria-pressed=true]{background:#d43b23}
+button:hover,a:hover{background:#0001}button[aria-pressed=true]{background:#161616;color:white}#draw[aria-pressed=true]{background:#111111}
 button:disabled{opacity:.35;cursor:default}output{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:90%;text-align:center;pointer-events:none}
 [hidden]{display:none}#hint{top:auto;bottom:68px;font-size:12px;width:max-content;max-width:96%;background:#fff;padding:5px 10px;border-radius:12px}
 #setup{position:absolute;inset:0;overflow:auto;padding:8vh 24px 36px;user-select:text;z-index:2}
-#choose{background:#242522;color:white}
-#kind{position:absolute;right:var(--left);top:calc(var(--top) + 53px);color:#565c60;font-size:11px;pointer-events:none}
+#choose{background:#171717;color:white}
+#kind{position:absolute;right:var(--left);top:calc(var(--top) + 53px);color:#555555;font-size:11px;pointer-events:none}
 #receipt{position:absolute;right:var(--left);top:calc(var(--top) + 51px);background:#fff;border-radius:15px;box-shadow:0 4px 18px #0002;padding:10px 36px 10px 12px;max-width:min(280px,74%);font-size:13px;overflow-wrap:anywhere;z-index:3}
 #receipt button{position:absolute;top:3px;right:3px;line-height:30px;padding:0 9px;font-size:17px}
 #receipt small{display:block;margin-top:4px}
 #finishes{width:238px;max-height:calc(100% - var(--top) - 82px - var(--hostBottom,0px));overflow:auto;overscroll-behavior:contain;gap:5px;padding:8px}
-#part{max-width:none;width:100%;color:#0064be;background:#e6f2ff}
+#part{max-width:none;width:100%;color:#151515;background:#eeeeee}
 #finish{flex:1}#finishes #tint{width:36px;border-radius:9px}
 #finishes #resetFinish{padding:0 6px;font-size:12px}
 #surfaceControls{width:100%}
 #surfaceControls summary{font-size:12px;padding:6px 3px;line-height:18px}
 #surfaceControls label{display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:12px}
-#surfaceControls input{width:0;flex:1;accent-color:#242929;height:30px}
+#surfaceControls input{width:0;flex:1;accent-color:#222222;height:30px}
 #surfaceControls span{width:34px;text-align:right;font-variant-numeric:tabular-nums}
 #finishes:not([hidden])~#kind{display:none}
 #notice{font-size:11px;line-height:1.5;color:#666}
@@ -65,48 +65,59 @@ button:disabled{opacity:.35;cursor:default}output{position:absolute;left:50%;top
 #surfaceControls summary{font-size:11px}
 }
 article{max-width:460px;margin:auto}h1{letter-spacing:-1px;font-size:30px;margin:8px 0}
-p{line-height:1.65;color:#535653}small{color:#666;font-size:12px}
+p{line-height:1.65;color:#555555}small{color:#666;font-size:12px}
 article a,article button{display:inline-block;background:white;border-radius:14px;margin:4px 0}
-article a.primary{background:#242522;color:white}details{margin:18px 0;line-height:1.6}
+article a.primary{background:#171717;color:white}details{margin:18px 0;line-height:1.6}
 summary{cursor:pointer;font-weight:600}input{width:100%;font:inherit;font-size:16px;border:0;border-radius:12px;padding:14px}
 form{display:flex;gap:6px;align-items:center;margin-top:24px}
-#pens{max-width:min(390px,calc(100% - 104px))}
-#feedback:not([hidden]){display:flex;width:100%;align-items:center;gap:5px}
-#feedback input{min-width:0;width:0;flex:1;background:#f0f1f1;border-radius:9px;font-size:16px;touch-action:auto;user-select:text;padding:6px}
-#pilot{background:#ebedef;border-radius:12px;font-size:12px}
-#pilot[aria-pressed=true]{background:#185d4f;color:white}
-#policy{width:min(390px,92%);max-height:85%;border:0;border-radius:20px;padding:20px;box-shadow:0 8px 48px #1113;overscroll-behavior:contain}
-#policy h2{font-size:18px;margin:0}#policy p{font-size:13px;margin:10px 0}
-#policy::backdrop{background:#17232a42}
-#policy #consent{background:#202524;color:white}
-#pilotInfo{font-weight:600}
-@media(max-width:410px){#pens{gap:2px}#pens button{padding:0 5px;font-size:12px}}
-#loadingPanel{position:absolute;inset:0;pointer-events:none;display:grid;place-content:center;justify-items:center;padding:20px;text-align:center;color:#1e3434;background:radial-gradient(ellipse at center,#fafbf9 12%,#f2f5f3 84%)}
+#pens{position:absolute;left:var(--left);bottom:max(12px,env(safe-area-inset-bottom),var(--hostBottom,0px));display:flex;gap:2px;padding:3px;background:#fffffff5;box-shadow:0 2px 12px #0002;border-radius:24px}
+#pens[hidden],#pens [hidden],body.sketch #materials,body.sketch #home,body.sketch #studySettings,body.sketch #kind{display:none}
+#pens button{padding:0;width:40px;height:40px;line-height:0;display:grid;place-items:center}
+#pens svg,#cad svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px}
+#pens #penToggle{position:relative}
+#penSettings{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;align-items:center;gap:10px;padding:5px 12px 5px 6px;border-radius:22px;background:white;box-shadow:0 2px 12px #0002}
+#penSettings #color{padding:4px;border-radius:50%;width:36px;height:36px;background:#eee}
+#color::-webkit-color-swatch-wrapper{padding:0}#color::-webkit-color-swatch{border-radius:50%;border:1px solid #0002}
+#penSettings #width{width:104px;height:36px;padding:0;accent-color:#161616;touch-action:none}
+#weight{font:600 12px system-ui;font-variant-numeric:tabular-nums}
+#send{background:#151515;color:white}
+#cad{display:flex;align-items:center;gap:5px}
+#cad svg{width:16px;height:16px}
+#studySettings{position:absolute;left:var(--left);bottom:max(8px,var(--hostBottom,0px));font:500 11px system-ui;background:#fffd;min-height:34px;color:#444}
+#policy{width:min(344px,92%);max-height:90%;border:1px solid #0001;border-radius:18px;padding:22px;color:#111;background:white;box-shadow:0 12px 60px #0002;overscroll-behavior:contain}
+#policy h2{font:650 15px/1.3 system-ui;letter-spacing:-.035em;margin:0 28px 13px 0;outline:none}
+#policy p{font-size:12px;margin:8px 0;line-height:1.5;color:#484848}
+#policy::backdrop{background:#0004}
+#policy #consent{margin-top:8px;display:block;width:100%;background:#111;color:white;letter-spacing:.05em;font-size:12px}
+#closePolicy{position:absolute;top:7px;right:6px;width:44px;height:44px;line-height:44px;font:400 22px system-ui;padding:0}
+#pilotInfo:empty{display:none}
+#attachment #copySketch{position:static;width:100%;height:30px;line-height:30px;font-size:11px;padding:0;margin-top:3px;background:#f1f1f1;color:#222;border-radius:9px}
+#loadingPanel{position:absolute;inset:0;pointer-events:none;display:grid;place-content:center;justify-items:center;padding:20px;text-align:center;color:#151515;background:radial-gradient(ellipse at center,#ffffff 12%,#f5f5f5 84%)}
 #loadingPanel:has(#status[hidden]),#loadingPanel[hidden]{display:none}
-#loadingPanel:before{content:"";position:absolute;inset:0;background:radial-gradient(#476e6929 .85px,transparent 1px) center/18px 18px;mask-image:radial-gradient(ellipse at 50% 44%,#000 5%,transparent 72%)}
+#loadingPanel:before{content:"";position:absolute;inset:0;background:radial-gradient(#00000020 .85px,transparent 1px) center/18px 18px;mask-image:radial-gradient(ellipse at 50% 44%,#000 5%,transparent 72%)}
 #loadingPanel>*{position:relative}
-#loadMark{width:112px;height:98px;margin-bottom:18px;overflow:visible;stroke:#176d62;stroke-width:1.45;stroke-linejoin:round;fill:#d2ebe5}
+#loadMark{width:112px;height:98px;margin-bottom:18px;overflow:visible;stroke:#111111;stroke-width:1.45;stroke-linejoin:round;fill:#dbdbdb}
 #loadMark path{animation:lift 2.1s ease-in-out infinite}
 #loadMark path:nth-child(2){animation-delay:-.24s}
 #loadMark path:last-child{animation-delay:-.48s}
 @keyframes lift{0%,100%{transform:translateY(2px)}50%{transform:translateY(-5px)}}
 #status{position:relative;transform:none;inset:auto;width:min(285px,80vw);font-size:15px;line-height:1.55;font-weight:600;letter-spacing:-.035em;word-break:keep-all;font-variant-numeric:tabular-nums}
-#status span{float:right;color:#19786c;letter-spacing:0}
+#status span{float:right;color:#111111;letter-spacing:0}
 #status:has(span){text-align:left}
-#loadBar{appearance:none;-webkit-appearance:none;display:block;width:min(285px,80vw);height:4px;border:0;margin-top:13px;background:#dfe8e5;overflow:hidden;border-radius:4px}
+#loadBar{appearance:none;-webkit-appearance:none;display:block;width:min(285px,80vw);height:4px;border:0;margin-top:13px;background:#dddddd;overflow:hidden;border-radius:4px}
 #loadBar::-webkit-progress-bar{background:transparent}
-#loadBar::-webkit-progress-value{background:#19786c;border-radius:4px;transition:width .18s}
-#loadBar:indeterminate{background:linear-gradient(90deg,#dfe8e5 30%,#19786c 50%,#dfe8e5 70%) 0 0/300% 100%;animation:travel 1.65s ease infinite}
+#loadBar::-webkit-progress-value{background:#111111;border-radius:4px;transition:width .18s}
+#loadBar:indeterminate{background:linear-gradient(90deg,#dddddd 30%,#111111 50%,#dddddd 70%) 0 0/300% 100%;animation:travel 1.65s ease infinite}
 @keyframes travel{to{background-position:100% 0}}
 #loadBar[hidden]{display:none}
-#loadingPanel.problem #loadMark{height:64px;margin-bottom:12px;stroke:#9c5729;fill:#fae3cb}
+#loadingPanel.problem #loadMark{height:64px;margin-bottom:12px;stroke:#151515;fill:#e5e5e5}
 #loadingPanel.problem path{animation:none}
 #loadingPanel.problem #status{width:min(370px,84vw);font-size:16px}
-#loadingPanel.problem #status b{display:block;font:600 12px/1.7 ui-monospace,monospace;color:#99512b;margin-bottom:5px;letter-spacing:.045em}
-#remedy{display:block;margin-top:7px;max-width:30em;font-size:13px;line-height:1.55;word-break:keep-all;color:#536361}
+#loadingPanel.problem #status b{display:block;font:600 12px/1.7 ui-monospace,monospace;color:#444444;margin-bottom:5px;letter-spacing:.045em}
+#remedy{display:block;margin-top:7px;max-width:30em;font-size:13px;line-height:1.55;word-break:keep-all;color:#555555}
 #remedy:empty{display:none}
 #recovery{margin-top:18px;pointer-events:auto}
-#recovery button{display:flex;align-items:center;gap:7px;background:#163e3b;color:#fff;border-radius:14px;padding:0 19px;min-height:44px;font-size:14px}
+#recovery button{display:flex;align-items:center;gap:7px;background:#161616;color:#fff;border-radius:14px;padding:0 19px;min-height:44px;font-size:14px}
 #recovery svg{width:16px;height:16px}
 #recovery button[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){#loadMark path,#loadBar:indeterminate{animation:none}}
@@ -127,7 +138,7 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 <g stroke-dasharray="2 4" opacity=".42"><line x1="14" x2="14" y1="29" y2="77"/><line x1="106" x2="106" y1="29" y2="77"/><line x1="60" x2="60" y1="5" y2="53"/></g>
 <path d="M14 77 60 53 106 77 60 101Z" fill-opacity=".38"/>
 <path d="M14 54 60 30 106 54 60 78Z" fill-opacity=".78"/>
-<path d="M14 31 60 7 106 31 60 55Z M37 19 83 43 M37 43 83 19" fill="#f8fffd"/>
+<path d="M14 31 60 7 106 31 60 55Z M37 19 83 43 M37 43 83 19" fill="#ffffff"/>
 </svg>
 <output id="status" role="status">모델을 불러오는 중…</output>
 <progress id="loadBar" hidden max="100" aria-label="모델 처리 진행률"></progress>
@@ -139,14 +150,17 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 </div>
 <output hidden id="hint"></output>
 <section id="receipt" role="status" hidden><strong id="progress"></strong><small id="detail"></small><button id="dismiss" aria-label="저장 안내 닫기">×</button></section>
-<aside hidden><button id="expand" hidden>확대</button><button id="original" hidden>원본 ↑</button><button id="cad">3DM ↑</button></aside>
+<aside hidden><button id="expand" hidden>확대</button><button id="cad" aria-label="3DM 공유" title="3DM 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M7 11H4v10h16V11h-3"/></svg><span id="cadLabel">3DM</span></button></aside>
 <nav hidden><button id="orbit" aria-pressed="true">회전</button><button id="draw" aria-pressed="false">스케치</button><button id="materials" aria-pressed="false">재질</button><button id="home">전체 보기</button><button id="send" hidden>첨부</button></nav>
-<div id="pens" class="palette" hidden>
+<div id="pens" hidden>
+<button id="penToggle" aria-label="펜 색상과 굵기" aria-controls="penSettings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
+<button id="erase" aria-label="지우개" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8zM9 8l9 9M12 20h9"/></svg></button>
+<button id="undo" aria-label="실행 취소" disabled><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 6 6v3"/></svg></button>
+<div id="penSettings" hidden>
 <input type="color" id="color" value="#e7391e" aria-label="펜 색상">
 <input type="range" id="width" min="1" max="18" value="3" aria-label="선 굵기"><span id="weight">3</span>
-<button id="erase" aria-pressed="false">지우개</button><button id="undo" disabled>취소</button>
-<div id="feedback" hidden><input id="memo" maxlength="500" placeholder="수정 메모 (선택)" aria-label="수정 메모" autocomplete="off"><button id="pilot">연구 참여</button></div>
-</div>
+</div></div>
+<button id="studySettings" lang="en" hidden>Study settings</button>
 <div id="finishes" class="palette" hidden><select id="part" aria-label="부재 선택"></select><select id="finish" aria-label="적용할 재질"></select><input type="color" id="tint" aria-label="재질 색상"><button id="resetFinish">복원</button>
 <details id="surfaceControls"><summary>투명도 · 광택 · 질감</summary>
 <label>투명도<input id="transparency" type="range" min="0" max="100"><span></span></label>
@@ -156,14 +170,15 @@ form{display:flex;gap:6px;align-items:center;margin-top:24px}
 <small id="kind"></small>
 <section hidden id="attachment" aria-label="채팅에 첨부한 스케치">
 <img id="thumb" alt="첨부된 스케치"><button id="remove" aria-label="스케치 첨부 해제">×</button>
-<small>채팅에 수정 내용을 입력하세요</small></section>
-<dialog id="policy" aria-labelledby="policyTitle">
-<h2 id="policyTitle" tabindex="-1" autofocus>IDEASTAGE 사용 연구</h2>
-<p>동의하면 이 기기에서 <b>첨부</b>를 누를 때마다 스케치 선과 뷰어의 수정 메모, 첨부 시각, 임의 참여 번호를 COREARC에 자동으로 보냅니다. 채팅을 보내기 전에도 전달됩니다.</p>
-<p>IDEASTAGE 관리자가 사용성 개선을 위해 검토합니다. ChatGPT 대화, 원본 모델, 화면 배경, 입력 중인 초안은 보내지 않습니다. 기밀이나 개인정보를 넣지 마세요.</p>
-<p>동의 시점부터 30일 뒤 한 시간 이내에 삭제됩니다. ‘연구 공유 중’에서 언제든 중지하고 기존 사례를 삭제할 수 있습니다. 개인 기기에서만 참여해 주세요. 기기 저장소를 지우면 철회 키도 사라집니다.</p>
+<small>다음 메시지용 스케치</small><button id="copySketch" hidden>채팅에 붙여넣기용 복사</button></section>
+<dialog id="policy" lang="en" aria-labelledby="policyTitle">
+<button id="closePolicy" aria-label="Close">×</button>
+<h2 id="policyTitle" tabindex="-1" autofocus>IDEASTAGE Usage Study</h2>
+<p>Help COREARC improve sketch tools. For 30 days, tapping Attach shares your sketch lines, a timestamp and a random participant ID before you send a chat message.</p>
+<p>We exclude the model, background, chat and drafts. Avoid confidential or personal details. Use a private device.</p>
+<p>Participation is optional. We delete samples after 30 days. Use Study settings to stop sharing and delete earlier samples at any time.</p>
 <p id="pilotInfo" role="status"></p>
-<button id="consent"></button><button id="closePolicy">닫기</button>
+<button id="consent">ACCEPT</button>
 </dialog>
 </main>
 <script>/*APP*/</script>

@@ -149,12 +149,17 @@ function mount(model){
     catch{$('status').textContent=new ReviewError('V03').message}
   })
   new ResizeObserver(resize).observe(root)
+  function penSettings(open){
+    $('penSettings').hidden=!open
+    $('penToggle').setAttribute('aria-expanded',String(open))
+  }
   function mode(on,material=false){
     if(applying&&!material){highlight([]);render()}
     applying=material
     $('materials').setAttribute('aria-pressed',String(material))
     $('finishes').hidden=!material
     $('pens').hidden=!on
+    penSettings(false)
     document.body.classList.toggle('sketch',on)
     drawing=on
     pointer=undefined
@@ -173,12 +178,16 @@ function mount(model){
   $('orbit').onclick=()=>mode(false)
   $('draw').onclick=()=>mode(true)
   $('home').onclick=()=>{mode(false);home()}
-  $('width').oninput=()=>$('weight').textContent=$('width').value
+  $('width').oninput=()=>{erase(false);$('weight').textContent=$('width').value}
   function erase(on){
     erasing=on
     $('erase').setAttribute('aria-pressed',String(on))
   }
-  $('erase').onclick=()=>erase(!erasing)
+  $('penToggle').onclick=()=>{
+    erase(false)
+    penSettings($('penSettings').hidden)
+  }
+  $('erase').onclick=()=>{penSettings(false);erase(!erasing)}
   $('color').oninput=()=>erase(false)
   for(const [key,[name]] of Object.entries(finishes))$('finish').add(new Option(name,key))
   const parts=new Map(),owner=new Map()
@@ -299,6 +308,7 @@ function mount(model){
   const point=e=>[(e.offsetX-w/2)/h,(e.offsetY-h/2)/h]
   ink.onpointerdown=e=>{
     if(pointer!==undefined||e.button!==0)return
+    penSettings(false)
     ink.setPointerCapture(pointer=e.pointerId)
     const [x,y]=point(e)
     const size=Number($('width').value)
@@ -348,44 +358,66 @@ function mount(model){
       if(duration)dismissTimer=setTimeout(()=>$('receipt').hidden=true,duration)
     }
     $('dismiss').onclick=()=>$('receipt').hidden=true
-    async function download(blob,name){
-      const file=new File([blob],name,{type:blob.type||'application/octet-stream'})
+    let prepared
+    async function share(blob,name){
+      const file=new File([blob],name,{type:'application/octet-stream'})
       const info=name+' · '+(file.size<1048576?Math.ceil(file.size/1024)+' KB':(file.size/1048576).toFixed(1)+' MB')
-      if(navigator.maxTouchPoints&&navigator.canShare?.({files:[file]})){
-        try{
-          receipt('공유 메뉴에서 ‘파일에 저장’을 선택하세요',info,0)
+      try{
+        if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+          if(prepared&&navigator.userActivation?.isActive===false){
+            receipt('공유하려면 3DM을 한 번 더 눌러 주세요.',info,0)
+            return
+          }
           await navigator.share({files:[file]})
-          receipt('공유 메뉴로 전달했습니다',info)
+          $('receipt').hidden=true
           return
-        }catch(e){
-          if(e.name==='AbortError'){receipt('저장을 취소했습니다',name);return}
         }
+      }catch(e){
+        if(e.name==='AbortError'){receipt('공유를 취소했습니다',name);return}
       }
       const a=document.createElement('a')
-      a.href=URL.createObjectURL(blob);a.download=name
+      a.href=URL.createObjectURL(file);a.download=name
       document.body.append(a);a.click();a.remove()
       setTimeout(()=>URL.revokeObjectURL(a.href),60000)
       receipt('다운로드 요청 · 다운로드 목록을 확인하세요',info)
     }
-    $('original').hidden=false
-    $('original').onclick=()=>download(model.original,model.name)
     $('cad').onclick=async()=>{
       $('cad').disabled=true
-      $('cad').textContent='준비 중…'
-      receipt('Rhino 8 파일 생성 및 검증 중…','',0)
       try{
-        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-        const blob=await reviewArchive(model,{...overrides})
-        await download(blob,model.name.replace(/\.[^.]+$/,'')+'-IDEASTAGE.3dm')
-      }catch{receipt('3DM 저장 실패','형상 또는 네트워크 연결을 확인한 뒤 다시 시도하세요.',0)}
-      finally{$('cad').disabled=false;$('cad').textContent='3DM ↑'}
+        // Call share within the original tap when the verified Rhino 8 file is unchanged.
+        if(group.userData.archiveVersion===80&&!Object.keys(overrides).length){
+          prepared=null
+          return await share(model.original,model.name)
+        }
+        const signature=JSON.stringify(overrides)
+        if(prepared?.signature!==signature){
+          $('cadLabel').textContent='준비 중…'
+          receipt('Rhino 8 파일 생성 및 검증 중…','',0)
+          const blob=await reviewArchive(model,{...overrides})
+          if(signature!==JSON.stringify(overrides)){
+            receipt('재질이 변경됐습니다. 다시 눌러 주세요.')
+            return
+          }
+          prepared={signature,blob}
+        }
+        await share(prepared.blob,model.name.replace(/\.[^.]+$/,'')+'-IDEASTAGE.3dm')
+      }catch{receipt('3DM 공유 실패','형상 또는 네트워크 연결을 확인한 뒤 다시 시도하세요.',0)}
+      finally{$('cad').disabled=false;$('cadLabel').textContent='3DM'}
     }
     if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
   }else if(!embedded&&new URLSearchParams(location.search).get('download')==='3dm')$('cad').click()
   const imageBlob=data=>new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})
-  if(embedded){$('feedback').hidden=false;initPilot()}
+  if(embedded)initPilot()
   let caseId
-  let attachedBy
+  let attachedBy,attachedPng
+  const canCopy=!!(navigator.clipboard?.write&&window.ClipboardItem)
+  function copySketch(data){
+    return navigator.clipboard.write([new ClipboardItem({'image/png':imageBlob(data)})])
+  }
+  $('copySketch').onclick=async()=>{
+    try{await copySketch(attachedPng);hint('채팅 입력창에 붙여넣으세요.')}
+    catch{hint('이 환경에서는 이미지 복사를 지원하지 않습니다.')}
+  }
   const prior=window.openai?.widgetState?.privateContent
   if(embedded&&prior?.sketchId&&prior.model===activeUrl){
     attachedBy='widget'
@@ -394,26 +426,30 @@ function mount(model){
     $('thumb').alt='첨부된 스케치'
     if(prior.preview?.startsWith('data:image/png;base64,'))$('thumb').src=prior.preview
   }
-  async function stage(data,memo){
-    const note='이 스케치는 현재 모델에 대한 수정 참고 이미지입니다. 사용자의 채팅 내용을 함께 참고하세요.'+(memo?'\n수정 메모 · '+memo:'')
+  async function stage(data){
+    const note='현재 3DM에 표시한 수정 스케치입니다. 다음 사용자 메시지와 함께 참고하세요.'
     const api=window.openai
     if(api?.uploadFile&&api?.setWidgetState&&(!attachedBy||attachedBy==='widget')){
-      const miniature=document.createElement('canvas')
-      miniature.width=160;miniature.height=100
-      const ratio=Math.min(160/ink.width,100/ink.height)
-      const img=new Image()
-      img.src=data
-      await img.decode()
-      miniature.getContext('2d').drawImage(img,(160-ink.width*ratio)/2,(100-ink.height*ratio)/2,ink.width*ratio,ink.height*ratio)
-      const blob=imageBlob(data)
-      const {fileId}=await api.uploadFile(new File([blob],'IDEASTAGE-sketch.png',{type:'image/png'}))
-      if(!fileId)throw Error('upload')
-      await api.setWidgetState({modelContent:note,privateContent:{model:activeUrl,sketchId:fileId,preview:miniature.toDataURL()},imageIds:[fileId]})
-      attachedBy='widget'
-    }else{
-      await stageContext([{type:'text',text:note},{type:'image',mimeType:'image/png',data:data.split(',')[1]}])
-      attachedBy='context'
+      try{
+        const miniature=document.createElement('canvas')
+        miniature.width=160;miniature.height=100
+        const ratio=Math.min(160/ink.width,100/ink.height)
+        const img=new Image()
+        img.src=data
+        await img.decode()
+        miniature.getContext('2d').drawImage(img,(160-ink.width*ratio)/2,(100-ink.height*ratio)/2,ink.width*ratio,ink.height*ratio)
+        const blob=imageBlob(data)
+        const {fileId}=await api.uploadFile(new File([blob],'IDEASTAGE-sketch.png',{type:'image/png'}))
+        if(!fileId)throw Error('upload')
+        await api.setWidgetState({modelContent:note,privateContent:{model:activeUrl,sketchId:fileId,preview:miniature.toDataURL()},imageIds:[fileId]})
+        attachedBy='widget'
+        return
+      }catch(e){
+        if(attachedBy)throw e
+      }
     }
+    await stageContext([{type:'text',text:note},{type:'image',mimeType:'image/png',data:data.split(',')[1]}])
+    attachedBy='context'
   }
   $('send').hidden=!embedded
   $('send').onclick=async()=>{
@@ -422,25 +458,25 @@ function mount(model){
     let data
     try{
       data=snapshot()
-      const memo=$('memo').value.trim()
-      const sample=pilotSample(ink,memo)
-      await stage(data,memo)
+      const sample=pilotSample(ink)
+      await stage(data)
+      attachedPng=data
+      $('copySketch').hidden=!canCopy
       $('thumb').src=data
       $('attachment').hidden=false
       $('send').textContent='다시 첨부'
       mode(false)
-      hint('스케치를 첨부했습니다. 채팅에 수정 내용을 입력하세요.')
+      hint('다음 메시지에 스케치를 연결했습니다.')
       try{
         const old=caseId
         caseId=await submitSample(sample)
         if(old)await removeSample(old)
-        if(caseId)hint('스케치 첨부 · 연구 사례 공유됨')
-      }catch{hint('스케치는 첨부됐지만 연구 사례 공유를 확인하지 못했습니다.')}
+        if(caseId)hint('Sketch lines shared for the study.')
+      }catch{hint('Sketch attached. Study submission could not be confirmed.')}
     }catch{
       try{
         if(attachedBy)throw Error('previous sketch active')
-        const blob=imageBlob(data)
-        await navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
+        await copySketch(data)
         hint('자동 첨부 미지원 · 복사한 스케치를 채팅에 붙여넣으세요.')
       }catch{hint(attachedBy?'교체 실패 · 이전 스케치가 첨부되어 있습니다.':'스케치를 첨부할 수 없습니다. 스케치는 뷰어에 남아 있습니다.')}
     }finally{busy=false;paint()}
@@ -452,9 +488,11 @@ function mount(model){
       if(attachedBy==='widget')await window.openai.setWidgetState({modelContent:'',privateContent:{},imageIds:[]})
       else await stageContext([])
       attachedBy=null
+      attachedPng=null
+      $('copySketch').hidden=true
       if(caseId){
         try{await removeSample(caseId);caseId=null}
-        catch{hint('연구 사례 삭제 실패 · 연구 참여 메뉴에서 삭제해 주세요.')}
+        catch{hint('Use Study settings to retry deletion.')}
       }
       $('attachment').hidden=true
       $('thumb').removeAttribute('src')
@@ -746,7 +784,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.8.1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.9.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai

@@ -56,6 +56,7 @@ async function readRhino(r,bytes,group,progress){
   let doc
   try{doc=r.File3dm.fromByteArray(bytes)}catch(e){if(e instanceof RangeError||/out of memory|cannot enlarge memory/i.test(e.message))fail('S01');fail('M01')}
   if(!doc)fail('M01')
+  group.userData.archiveVersion=doc.archiveVersion
   let wires=0
   const images=new Map()
   let missingTexture=false
