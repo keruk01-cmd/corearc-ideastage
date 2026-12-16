@@ -4,6 +4,16 @@
 
 ## ChatGPT 플러그인 현황
 
+### 2026-12-16 IDEASTAGE 1.12.0 스케치 자동 연결
+
+[운영 배포 cff7c16](https://github.com/keruk01-cmd/corearc_web/commit/cff7c16) 후 `node apps/web/chatgpt/verify-live.mjs` 전체를 통과했다. 운영 MCP, 뷰어, 설치 ZIP 두 종류가 1.12.0과 일치했다. 1.11.2 리소스 주소도 같은 뷰어를 반환했다. 운영 위젯을 모의 호스트에 넣어 카메라 복귀 시 이미지 연결과 해제, 메시지 미발송을 확인했다.
+
+스케치에서 선을 편집한 다음 카메라 아이콘을 누르면 모델과 선을 합친 PNG를 ChatGPT의 다음 메시지에 참고 이미지로 연결한다. 변경 없이 다시 열거나 그리기를 잠시 멈추면 업로드하지 않는다. 메시지는 사용자가 보낸다. 뷰어의 × 버튼으로 연결을 해제할 수 있다. 연구 참여에 동의했더라도 자동 연결 시 연구용 선 이미지를 제출하지 않는다.
+
+`IDEASTAGE_LARGE=1`로 `node apps/web/chatgpt/check.mjs`를 실행해 전체 검사를 통과했다. 모의 호스트에서 수정 시 이미지 한 장 교체, 느린 업로드 중 연속 수정, 실행 취소로 선을 모두 지운 뒤 연결 해제, 수동 해제 후 재연결 방지, 이미지 ID와 모델 컨텍스트 경로, 메시지 미발송 및 연구 제출 분리를 확인했다.
+
+[ChatGPT 위젯 API](https://developers.openai.com/plugins/build/chatgpt-ui)의 `imageIds`와 `ui/update-model-context`를 사용한다. 첨부 미리보기는 뷰어 안에 있다. ChatGPT 기본 입력창에 파일 카드를 직접 넣는 공개 API는 확인되지 않았다. 실제 iPad에서 다음 메시지에 이미지가 전달되는지와 ChatGPT 개인 플러그인의 등록 상태는 확인하지 못했다.
+
 ### 2026-12-16 IDEASTAGE 1.11.2 기존 카드의 T04·T11 복원
 
 [운영 배포 177d1dd](https://github.com/keruk01-cmd/corearc_web/commit/177d1dd) 후 `node apps/web/chatgpt/verify-live.mjs` 전체를 통과했다. 운영 서버·위젯·ZIP 2종 1.11.2와 1.11.1 위젯 주소 호환을 확인했다. 운영 위젯의 모의 호스트에서 T11 발생 후 같은 카드에 뒤늦게 전달된 원본을 추가 메시지 없이 열었다.

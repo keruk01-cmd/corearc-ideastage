@@ -107,7 +107,7 @@ function mount(model){
   const render=()=>renderer.render(scene,displayCamera(projection))
   controls.addEventListener('change',render)
   let strokes=[], view, drawing=false, pointer, w,h
-  let erasing=false,applying=false,busy=false
+  let erasing=false,applying=false,busy=false,inkRevision=0
   const overrides={}
   editing=()=>Boolean(model.original)||drawing||strokes.length>0||pointer!==undefined||applying||Object.keys(overrides).length>0||$('cad').disabled
   function home(){
@@ -223,8 +223,15 @@ function mount(model){
     erase(erasing)
     paint()
   }
-  $('orbit').onclick=()=>{mode(false);tools('cameras')}
-  $('draw').onclick=()=>{mode(true);tools('pens')}
+  $('orbit').onclick=()=>{
+    if(embedded&&drawing&&inkRevision!==handledRevision&&pointer===undefined)finishSketch()
+    mode(false);tools('cameras')
+  }
+  $('draw').onclick=()=>{
+    const entering=!drawing
+    mode(true);tools('pens')
+    if(embedded&&entering)hint('카메라로 돌아가면 그린 스케치가 다음 메시지에 연결됩니다.')
+  }
   $('home').onclick=()=>{mode(false);home()}
   $('width').oninput=()=>{erase(false);$('weight').textContent=$('width').value}
   const drawIcon=$('draw').querySelector('svg'),nib=drawIcon.innerHTML
@@ -359,7 +366,7 @@ function mount(model){
       mode(true)
     }
   }catch{}
-  $('undo').onclick=()=>{if(pointer===undefined){strokes.pop();paint();persist()}}
+  $('undo').onclick=()=>{if(pointer===undefined){strokes.pop();inkRevision++;paint();persist()}}
   const point=e=>[(e.offsetX-w/2)/h,(e.offsetY-h/2)/h]
   ink.onpointerdown=e=>{
     if(pointer!==undefined||e.button!==0)return
@@ -374,7 +381,7 @@ function mount(model){
     if(pointer!==e.pointerId)return
     strokes.at(-1).points.push(point(e));paint()
   }
-  ink.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=undefined;persist()}}
+  ink.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=undefined;inkRevision++;persist()}}
   function snapshot(){
     if(strokes.length)mode(true)
     render()
@@ -438,7 +445,7 @@ function mount(model){
   const imageBlob=data=>new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})
   if(embedded)initPilot()
   let caseId
-  let attachedBy,attachedPng
+  let attachedBy,attachedPng,handledRevision=0,queued
   function updateAttachLabel(){
     const label=attachedBy?'다시 첨부':'첨부'
     $('send').setAttribute('aria-label',label)
@@ -486,44 +493,83 @@ function mount(model){
     attachedBy='context'
   }
   $('send').hidden=!embedded
-  $('send').onclick=async()=>{
-    if(busy)return
-    busy=true;paint()
-    let data
+  function finishSketch(){
+    // Capture the annotated view before returning control to the camera.
+    // A restored draft, a mere pause, or reopening an unchanged sketch does nothing.
     try{
-      data=snapshot()
-      const sample=pilotSample(ink)
+      const marked=strokes.some(s=>!s.erase)&&(!strokes.some(s=>s.erase)||
+        new Uint32Array(ctx.getImageData(0,0,ink.width,ink.height).data.buffer).some(pixel=>pixel!==0))
+      queued={revision:inkRevision,data:marked?snapshot():null}
+      flushSketch()
+    }catch{hint('스케치를 준비할 수 없습니다. 스케치에서 클립을 눌러 다시 시도하세요.')}
+  }
+  function flushSketch(){
+    if(!queued||busy)return
+    const {data,revision}=queued
+    queued=null
+    if(revision===handledRevision)return
+    if(data)void attachSketch(data,revision,true)
+    else if(attachedBy)void removeSketch(revision)
+    else handledRevision=revision
+  }
+  function finishAttachment(){
+    busy=false
+    $('remove').disabled=false
+    paint()
+    flushSketch()
+  }
+  $('send').onclick=()=>{
+    if(busy||pointer!==undefined)return
+    try{void attachSketch(snapshot(),inkRevision,false)}
+    catch{hint('스케치를 준비할 수 없습니다.')}
+  }
+  async function attachSketch(data,revision,automatic){
+    busy=true;paint()
+    $('remove').disabled=true
+    hint('다음 메시지에 스케치 연결 중…')
+    try{
+      // Study consent covers the explicit clip action only.
+      const sample=automatic?undefined:pilotSample(ink)
       await stage(data)
+      handledRevision=revision
       attachedPng=data
       $('copySketch').hidden=!canCopy
       $('thumb').src=data
       $('attachment').hidden=false
       updateAttachLabel()
-      mode(false)
-      hint('다음 메시지에 스케치를 연결했습니다.')
+      if(!automatic&&drawing&&revision===inkRevision)mode(false)
+      hint('다음 메시지의 참고 이미지로 연결했습니다.')
       try{
         const old=caseId
-        caseId=await submitSample(sample)
+        caseId=sample?await submitSample(sample):undefined
         if(old)await removeSample(old)
         if(caseId)hint('Sketch lines shared for the study.')
-      }catch{hint('Sketch attached. Study submission could not be confirmed.')}
+      }catch{hint('연구 자료 처리 상태를 확인하지 못했습니다.')}
     }catch{
+      if(automatic){
+        hint(attachedBy?'교체 실패 · 이전 스케치가 연결되어 있습니다.':'자동 연결 실패 · 스케치에서 클립을 눌러 다시 시도하세요.')
+        return
+      }
       try{
         if(attachedBy)throw Error('previous sketch active')
         await copySketch(data)
         hint('자동 첨부 미지원 · 복사한 스케치를 채팅에 붙여넣으세요.')
       }catch{hint(attachedBy?'교체 실패 · 이전 스케치가 첨부되어 있습니다.':'스케치를 첨부할 수 없습니다. 스케치는 뷰어에 남아 있습니다.')}
-    }finally{busy=false;paint()}
+    }finally{finishAttachment()}
   }
-  $('remove').onclick=async()=>{
+  $('remove').onclick=()=>removeSketch(inkRevision)
+  async function removeSketch(revision){
     if(busy)return
     busy=true
+    $('remove').disabled=true
     try{
       if(attachedBy==='widget')await window.openai.setWidgetState({modelContent:'',privateContent:{},imageIds:[]})
       else await stageContext([])
       attachedBy=null
+      handledRevision=revision
       attachedPng=null
       $('copySketch').hidden=true
+      hint('스케치 연결을 해제했습니다.')
       if(caseId){
         try{await removeSample(caseId);caseId=null}
         catch{hint('Use Study settings to retry deletion.')}
@@ -532,7 +578,7 @@ function mount(model){
       $('thumb').removeAttribute('src')
       updateAttachLabel()
     }catch{hint('첨부 해제 실패 · 다시 시도하세요.')}
-    finally{busy=false;paint()}
+    finally{finishAttachment()}
   }
   $('status').hidden=true
   $('recovery').hidden=true
@@ -842,7 +888,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.11.2'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.12.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai

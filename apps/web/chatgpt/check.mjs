@@ -590,6 +590,60 @@ try{
  await frame.locator('#remove').click()
  await frame.locator('#attachment').waitFor({state:'hidden'})
  assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
+ const uploadCount=()=>frame.locator('#scene').evaluate(()=>window.uploads)
+ await frame.locator('#scene').evaluate(()=>{
+   window.uploads=0
+   window.openai.uploadFile=async file=>({fileId:file.type==='image/png'&&file.size>1000?'auto-'+(++window.uploads):null})
+ })
+ await frame.locator('#draw').tap()
+ await frame.locator('#orbit').tap()
+ assert.equal(await uploadCount(),0)
+ for(const n of [1,2]){
+   await frame.locator('#draw').tap()
+   await frame.locator('#ink').tap({position:{x:230+n*12,y:230}})
+   assert.equal(await uploadCount(),n-1)
+   await frame.locator('#orbit').tap()
+   await page.waitForFunction(n=>window.staged?.imageIds[0]==='auto-'+n,n)
+   await frame.locator('#thumb').waitFor()
+   assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),['auto-'+n])
+   await frame.locator('#draw').tap()
+   await frame.locator('#orbit').tap()
+   assert.equal(await uploadCount(),n)
+ }
+ await frame.locator('#draw').tap()
+ for(let i=0;i<10&&await frame.locator('#undo').isEnabled();i++)await frame.locator('#undo').tap()
+ assert(await frame.locator('#undo').isDisabled())
+ await frame.locator('#orbit').tap()
+ await frame.locator('#attachment').waitFor({state:'hidden'})
+ assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
+ assert.equal(await uploadCount(),2)
+ assert(!await page.evaluate(()=>window.sent))
+ assert.equal(pilotCalls.length,0)
+ console.log('PASS camera stages changed PNG once, replaces, clears blank, skips unchanged and never sends')
+ await frame.locator('#scene').evaluate(()=>{
+   window.openai.uploadFile=async()=>{
+     if(++window.uploads===3)await new Promise(resolve=>{window.resumeUpload=resolve})
+     return {fileId:'auto-'+window.uploads}
+   }
+ })
+ for(const x of [180,210,240]){
+   await frame.locator('#draw').tap()
+   await frame.locator('#ink').tap({position:{x,y:210}})
+   await frame.locator('#orbit').tap()
+ }
+ await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.resumeUpload!=null)
+ assert.equal(await uploadCount(),3)
+ await frame.locator('#scene').evaluate(()=>window.resumeUpload())
+ await page.waitForFunction(()=>window.staged?.imageIds[0]==='auto-4')
+ assert.equal(await uploadCount(),4)
+ await frame.locator('#remove').tap()
+ await frame.locator('#attachment').waitFor({state:'hidden'})
+ await frame.locator('#draw').tap()
+ await frame.locator('#orbit').tap()
+ assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
+ assert.equal(await uploadCount(),4)
+ assert(!await page.evaluate(()=>window.sent))
+ console.log('PASS slow upload coalesces later edits and removal survives reopening')
  await frame.locator('#scene').evaluate(()=>{
    window.openai.uploadFile=async()=>{throw Error('upload unavailable')}
    Object.defineProperty(navigator,'canShare',{value:()=>true})
@@ -654,6 +708,10 @@ try{
  await frame.locator('#ink').tap({position:{x:250,y:245}})
  assert(await frame.locator('#studySettings').isHidden())
  assert.deepEqual(pilotCalls.map(x=>x.action),['enable'])
+ await frame.locator('#orbit').tap()
+ await frame.locator('#thumb').waitFor()
+ assert.deepEqual(pilotCalls.map(x=>x.action),['enable'])
+ await frame.locator('#draw').tap()
  await frame.locator('#send').click()
  await frame.locator('#thumb').waitFor()
  await frame.getByText(/Sketch lines shared/).waitFor()
@@ -763,7 +821,7 @@ try{
    assert(await frame.locator('#undo').isEnabled())
  }
  console.log('PASS automatic inline 3DM file and verified bytes, no picker or host file API, fullscreen ink')
- await frame.locator('#send').click()
+ await frame.locator('#orbit').tap()
  await page.waitForFunction(()=>window.contextLength>1000)
  await frame.locator('#remove').click()
  await page.waitForFunction(()=>window.contextLength===0)

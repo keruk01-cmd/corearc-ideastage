@@ -56,7 +56,7 @@ const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
 const html=(await call('resources/read',{uri})).contents[0].text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-166f593f5101.html'
+const oldUri='ui://ideastage/model-c6428da279c1.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -168,7 +168,7 @@ try{
   await gesture('touchMove',320,240)
   await gesture('touchEnd')
   assert(await frame.locator('#undo').isEnabled())
-  await frame.locator('#send').tap()
+  await frame.locator('#orbit').tap()
   await frame.locator('#thumb').waitFor()
   assert(await page.evaluate(()=>window.attached>1000&&!window.sent))
   await frame.locator('#remove').tap()
