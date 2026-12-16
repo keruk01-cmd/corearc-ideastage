@@ -1,9 +1,22 @@
-// The widget receives an encrypted capability. Upstream URLs can expire sooner.
-// Only the random decryption key is shared between instances in the regional cache.
+// a1 tickets open immutable archives. Earlier URL-only tickets remain readable
+// while their original keys are still available.
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto'
 import {pipeline} from 'node:stream/promises'
 import {getCache} from '@vercel/functions'
 import {allowedFile} from './transfer.mjs'
+import {capability} from '../../../supabase/functions/ideastage-archive/store.mjs'
+
+const vault='https://flxwmafcbzrpwhtpnzzc.supabase.co/functions/v1/ideastage-archive'
+const request=(data,signal)=>fetch(vault,{method:'POST',body:JSON.stringify(data),
+  headers:{'Content-Type':'application/json'},signal,redirect:'error',credentials:'omit',cache:'no-store'})
+export async function preserve(file){
+  const url=file.download_url,fileId=file.file_id
+  if(!allowedFile(url)||url.length>12000||!fileId||fileId.length>512)return
+  const secret=await capability(fileId,url)
+  const response=await request({action:'save',secret,url,fileId},AbortSignal.timeout(40000))
+  if(response.ok&&response.body)return {ticket:'a1.'+secret,response}
+}
+
 
 const ttl=14*86400
 const local=new Map()
@@ -58,9 +71,23 @@ export async function streamArchive(req,res){
   res.setHeader('Access-Control-Allow-Origin','*')
   res.setHeader('Access-Control-Expose-Headers','X-Archive-Bytes')
   res.setHeader('X-Content-Type-Options','nosniff')
+  // An older card can upgrade a still-valid OpenAI link. Never accept client file bytes.
+  if(typeof req.body==='string'&&req.body.startsWith('keep:')&&req.body.length<20000){
+    try{
+      const [file_id,download_url]=JSON.parse(req.body.slice(5))
+      if(typeof file_id!=='string'||typeof download_url!=='string')return res.status(400).end()
+      const saved=await preserve({file_id,download_url})
+      if(!saved)return res.status(410).end()
+      await saved.response.body.cancel().catch(()=>{})
+      return res.status(204).end()
+    }catch{return res.status(503).end()}
+  }
+  const durable=typeof req.body==='string'&&/^a1\.[a-f0-9]{64}$/.test(req.body)
   let url
-  try{url=await unseal(req.body)}catch{}
-  if(!url)return res.status(410).end()
+  if(!durable){
+    try{url=await unseal(req.body)}catch{}
+    if(!url)return res.status(410).end()
+  }
   const controller=new AbortController()
   let timer
   const stop=()=>controller.abort()
@@ -68,7 +95,8 @@ export async function streamArchive(req,res){
   res.once('close',stop)
   tick()
   try{
-    const response=await upstream(url,controller.signal)
+    const response=durable?await request({action:'open',secret:req.body.slice(3)},controller.signal):await upstream(url,controller.signal)
+    if(durable&&response.status===404)return res.status(410).end()
     if(!response?.ok||!response.body)return res.status([401,403,404,410].includes(response?.status)?403:502).end()
     const iterator=response.body[Symbol.asyncIterator]()
     const prefix=[]
@@ -81,7 +109,7 @@ export async function streamArchive(req,res){
     }
     if(Buffer.concat(prefix).subarray(0,23).toString()!=='3D Geometry File Format')return res.status(422).end()
     res.setHeader('Content-Type','application/octet-stream')
-    const size=Number(response.headers.get('content-length'))
+    const size=Number(response.headers.get(durable?'x-archive-bytes':'content-length'))
     if(!response.headers.get('content-encoding')&&Number.isSafeInteger(size)&&size>=23)
       res.setHeader('X-Archive-Bytes',String(size))
     await pipeline(async function*(){

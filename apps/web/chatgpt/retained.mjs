@@ -1,4 +1,4 @@
-// A card must still hold the exact private relay ticket. Never store the ticket,
+// A card must still hold its private capability. Never store the ticket,
 // a file ID, a URL, a filename or a plaintext model in the device database.
 import {digest} from './diagnostics.mjs'
 const encode=s=>new TextEncoder().encode(s)
@@ -59,4 +59,35 @@ export async function restore(ticket){
     }
     return {blob:new Blob(parts),hash}
   }catch{} // A damaged entry falls through to the normal download paths.
+}
+
+// Some cards deliver only a refreshed file URL. Bind a random key to this
+// widget's private state and file ID. Never recover by filename or URL alone.
+export async function cardKey(host,fileId,create=false){
+  try{
+    if(!fileId||!host?.setWidgetState)return
+    const binding=await digest(encode('ideastage:file:'+fileId))
+    const state=host.widgetState||{}
+    const saved=state.privateContent?.archive
+    if(saved?.binding===binding&&/^[a-f0-9]{64}$/.test(saved.secret))return 'card:'+saved.secret
+    if(!create)return
+    const secret=await digest(crypto.getRandomValues(new Uint8Array(32)))
+    host.setWidgetState({...state,privateContent:{...state.privateContent,archive:{binding,secret}}})
+    return 'card:'+secret
+  }catch{} // Storage and widget persistence are both optional.
+}
+
+// Store only the durable locator in the card's private state, never a signed URL.
+export async function archiveTicket(host,fileId,ticket){
+  try{
+    if(!host||!fileId)return
+    const binding=await digest(encode('ideastage:file:'+fileId))
+    const state=host.widgetState||{},prior=state.privateContent?.durable
+    const valid=value=>typeof value==='string'&&/^a1\.[a-f0-9]{64}$/.test(value)
+    if(prior?.binding===binding&&valid(prior.ticket))return prior.ticket
+    if(valid(ticket)&&host.setWidgetState){
+      host.setWidgetState({...state,privateContent:{...state.privateContent,durable:{binding,ticket}}})
+      return ticket
+    }
+  }catch{}
 }

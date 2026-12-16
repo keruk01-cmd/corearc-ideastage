@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import {capability} from '../../../supabase/functions/ideastage-archive/store.mjs'
 import {chromium} from 'playwright'
 import initRhino from 'rhino3dm'
 import {readFile} from 'node:fs/promises'
@@ -31,6 +32,12 @@ const call=async(method,params={})=>{
 const {serverInfo}=await call('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'check',version:'1.0'}})
 const manifest=JSON.parse(await readFile('plugin/.codex-plugin/plugin.json','utf8'))
 const {tools}=await call('tools/list')
+const probe=await fetch(root+'/api/ideastage-mcp',{method:'POST',headers:{'Content-Type':'text/plain'},
+  body:'a1.'+await capability('probe','v1')})
+assert.equal(probe.status,200)
+assert.equal(await probe.text(),'3D Geometry File Format | IDEASTAGE storage probe only')
+console.log('PASS deployed server reads the pre-deployment encrypted diagnostic object')
+
 console.log('Live MCP server',serverInfo.name,serverInfo.version,tools.map(t=>t.name))
 assert.equal(serverInfo.name,'IDEASTAGE')
 assert.equal(serverInfo.version,manifest.version)
@@ -54,9 +61,11 @@ const tool=tools.find(t=>t.name==='review_file')
 const uri=tool._meta.ui.resourceUri
 const release=JSON.parse(await readFile('dist/ideastage/view-release.json','utf8'))
 assert.equal(uri,`ui://ideastage/model-${release.version}.html`)
-const html=(await call('resources/read',{uri})).contents[0].text
+const resource=(await call('resources/read',{uri})).contents[0]
+assert.deepEqual(resource._meta.ui.permissions.clipboardWrite,{})
+const html=resource.text
 assert.equal(html,await readFile('dist/ideastage/view.html','utf8'))
-const oldUri='ui://ideastage/model-c6428da279c1.html'
+const oldUri='ui://ideastage/model-b16062f449f3.html'
 assert.equal((await call('resources/read',{uri:oldUri})).contents[0].text,html)
 assert(tools.every(t=>t._meta.ui.resourceUri===uri&&t._meta['openai/outputTemplate']===uri))
 console.log('PASS current and previous widget URI return the same patched viewer')
@@ -98,7 +107,7 @@ try{
         window.attached=data.params.content[1]?.data.length||0
         send({id:data.id,result:{}})
       }
-      if(data.method==='ui/request-display-mode')send({id:2,result:{mode:'fullscreen'}})
+      if(data.method==='ui/request-display-mode')send({id:data.id,result:{mode:data.params.mode}})
     }
     frame.srcdoc=html
   },{inline,html})
@@ -168,12 +177,18 @@ try{
   await gesture('touchMove',320,240)
   await gesture('touchEnd')
   assert(await frame.locator('#undo').isEnabled())
-  await frame.locator('#orbit').tap()
-  await frame.locator('#thumb').waitFor()
-  assert(await page.evaluate(()=>window.attached>1000&&!window.sent))
-  await frame.locator('#remove').tap()
-  await page.waitForFunction(()=>window.attached===0)
-  console.log('PASS production 3DM and sketch staging without message submission')
+  assert.equal(await frame.locator('#attachment,#thumb,#remove,#send').count(),0)
+  await frame.locator('#scene').evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{value:{write:async ([item])=>{
+      const blob=await item.getType('image/png')
+      window.copied=blob.type==='image/png'&&blob.size>1000
+    }}})
+  })
+  await frame.locator('#copySketch').tap()
+  await frame.locator('body.inline').waitFor()
+  assert(await frame.locator('#scene').evaluate(()=>window.copied))
+  assert(await page.evaluate(()=>!window.attached&&!window.sent))
+  console.log('PASS production sketch PNG in simulated clipboard and inline return without submission')
   const nativeDownload=page.waitForEvent('download')
   await frame.locator('#cad').tap()
   const saved=await readFile(await (await nativeDownload).path())
@@ -251,6 +266,37 @@ try{
   assert(!await page.evaluate(()=>window.sent))
   await page.unroute(root+'/api/ideastage-mcp')
   console.log('PASS production widget recovers a simulated T11 from a nested result in the same card')
+  // Same helper exists throughout, but cannot issue a usable URL until after T04.
+  await page.route('https://files.openai.com/*',route=>route.fulfill({
+    headers:{'access-control-allow-origin':'*'},
+    ...(route.request().url().endsWith('/ready')?{body:buffer}:{status:403})
+  }))
+  await page.evaluate(html=>{
+    const frame=document.createElement('iframe')
+    frame.style='width:480px;height:620px'
+    document.body.replaceChildren(frame)
+    window.onmessage=e=>{
+      if(e.source!==frame.contentWindow)return
+      const send=payload=>frame.contentWindow.postMessage({jsonrpc:'2.0',...payload},'*')
+      if(e.data.method==='ui/initialize')send({id:1,result:{}})
+      if(e.data.method==='ui/notifications/initialized'){
+        frame.contentWindow.openai={getFileDownloadUrl:async({fileId})=>({
+          downloadUrl:'https://files.openai.com/'+(window.refreshed&&fileId==='renew'?'ready':'expired')
+        })}
+        send({method:'ui/notifications/tool-result',params:{structuredContent:{fileId:'renew',relayCode:'T04'}}})
+      }
+      if(e.data.method==='ui/message')window.sent=true
+    }
+    frame.srcdoc=html
+  },html)
+  await frame.getByText(/\[T04\]/).waitFor()
+  assert(await frame.locator('#retry').isHidden())
+  await page.evaluate(()=>window.refreshed=true)
+  await frame.locator('#orbit').waitFor({timeout:15000})
+  assert(await frame.locator('#recovery').isHidden())
+  assert(!await page.evaluate(()=>window.sent))
+  await page.unroute('https://files.openai.com/*')
+  console.log('PASS production widget retries simulated T04 with an already available URL helper')
   await page.goto(root+'/ideastage/view')
   await page.waitForSelector('#choose')
   await page.screenshot({path:'dist/installation.png'})

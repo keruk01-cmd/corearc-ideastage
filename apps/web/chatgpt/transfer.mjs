@@ -8,6 +8,16 @@ export function allowedFile(value){
   }catch{return false}
 }
 import {ReviewError,known,fail} from './diagnostics.mjs'
+import {capability} from '../../../supabase/functions/ideastage-archive/store.mjs'
+const relay='https://corearc.kr/api/ideastage-mcp'
+export async function upgradeArchive(source){
+  const url=source.validatedUrl||source.url
+  if(!source.fileId||!allowedFile(url)||source.relayTicket?.startsWith('a1.'))return
+  const request=await fetch(relay,{method:'POST',headers:{'Content-Type':'text/plain'},
+    body:'keep:'+JSON.stringify([source.fileId,url]),credentials:'omit',referrerPolicy:'no-referrer',
+    redirect:'error',cache:'no-store',signal:AbortSignal.timeout(45000)})
+  if(request.status===204)return 'a1.'+await capability(source.fileId,url)
+}
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 
 async function collect(stream,progress,total,verifyLength=false){
@@ -52,7 +62,7 @@ async function getBlob(url,signal,progress){
   return file
 }
 async function fromRelay(ticket,signal,progress){
-  const response=await fetch('https://corearc.kr/api/ideastage-mcp',{
+  const response=await fetch(relay,{
     method:'POST',headers:{'Content-Type':'text/plain'},body:ticket,signal,
     credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'
   })
@@ -66,7 +76,7 @@ async function fromRelay(ticket,signal,progress){
   return file
 }
 export async function downloadOriginal(source,signal,progress=()=>{}){
-  let reason,requested=false,rejected=false,used,bridgeCode='T02',relayError
+  let reason,requested=false,rejected=false,bridgeCode='T02',relayError
   if(source.relayTicket){
     for(let i=0;i<2;i++){
       try{return await fromRelay(source.relayTicket,signal,progress)}
@@ -78,11 +88,16 @@ export async function downloadOriginal(source,signal,progress=()=>{}){
       }
     }
   }
+  const used=new Set()
   const api=()=>window.openai?.getFileDownloadUrl
   const attempt=async url=>{
     if(!url||signal.aborted)return
     if(!allowedFile(url)){rejected=true;return}
-    try{return await getBlob(url,signal,progress)}
+    try{
+      const blob=await getBlob(url,signal,progress)
+      source.validatedUrl=url
+      return blob
+    }
     catch(e){
       if(e?.code==='S01'||e instanceof RangeError)fail('S01')
       reason=e instanceof ReviewError?e:new ReviewError('T05')
@@ -93,9 +108,10 @@ export async function downloadOriginal(source,signal,progress=()=>{}){
     if(signal.aborted)return
     const input=window.openai?.toolInput?.file
     const current=input?.file_id===source.fileId?input?.download_url:undefined
-    const candidate=allowedFile(current)?current:source.url
-    if(candidate&&candidate!==used){
-      used=candidate
+    // A stale window.openai snapshot must never mask a fresh MCP notification.
+    for(const candidate of [source.url,current]){
+      if(!candidate||used.has(candidate))continue
+      used.add(candidate)
       const blob=await attempt(candidate)
       if(blob)return blob
     }
@@ -112,7 +128,18 @@ export async function downloadOriginal(source,signal,progress=()=>{}){
       const blob=await attempt(typeof ref==='string'?ref:ref?.downloadUrl||ref?.download_url)
       if(blob)return blob
     }
-    if(delay>=900&&(reason||requested)||delay>=300&&bridgeCode==='T13')break
+    const expired=[reason?.code,relayError?.code,source.relayCode].includes('T04')
+    if(delay>=900&&(reason||requested)&&!expired||delay>=300&&bridgeCode==='T13')break
+  }
+  // Old tool inputs may be all that survives a host reload. Reconstruct the exact
+  // private locator from the complete original reference, never from a filename.
+  if(source.fileId&&allowedFile(source.url)&&!source.relayTicket?.startsWith('a1.')&&!signal.aborted){
+    try{
+      const ticket='a1.'+await capability(source.fileId,source.url)
+      const copy=await fromRelay(ticket,signal,progress)
+      source.relayTicket=ticket
+      return copy
+    }catch{}
   }
   if(reason)throw reason
   if(relayError)throw relayError

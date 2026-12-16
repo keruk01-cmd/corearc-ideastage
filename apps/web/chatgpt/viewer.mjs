@@ -1,9 +1,9 @@
 import * as T from 'three'
-import {initPilot,pilotSample,submitSample,removeSample} from './pilot.mjs'
+import {initPilot} from './pilot.mjs'
 import {download,shareArchive} from './file-share.mjs'
-import {remember,restore} from './retained.mjs'
+import {remember,restore,cardKey,archiveTicket} from './retained.mjs'
 import {widgetResult} from './widget-result.mjs'
-import {downloadOriginal,inlineOriginal} from './transfer.mjs'
+import {downloadOriginal,inlineOriginal,upgradeArchive} from './transfer.mjs'
 import {fail,known,ReviewError} from './diagnostics.mjs'
 import {studio,relief,selection} from './finishes.mjs'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -120,8 +120,10 @@ function mount(model){
   function paint(){
     ctx.clearRect(0,0,w,h)
     $('undo').disabled=!strokes.length
-    $('send').disabled=!strokes.some(s=>!s.erase)||busy
-    if(!drawing)return
+    $('copySketch').disabled=!strokes.some(s=>!s.erase)||busy
+    if(drawing)paintLines(ctx)
+  }
+  function paintLines(ctx){
     ctx.lineJoin=ctx.lineCap='round'
     for(const stroke of strokes){
       ctx.globalCompositeOperation=stroke.erase?'destination-out':'source-over'
@@ -223,15 +225,8 @@ function mount(model){
     erase(erasing)
     paint()
   }
-  $('orbit').onclick=()=>{
-    if(embedded&&drawing&&inkRevision!==handledRevision&&pointer===undefined)finishSketch()
-    mode(false);tools('cameras')
-  }
-  $('draw').onclick=()=>{
-    const entering=!drawing
-    mode(true);tools('pens')
-    if(embedded&&entering)hint('카메라로 돌아가면 그린 스케치가 다음 메시지에 연결됩니다.')
-  }
+  $('orbit').onclick=()=>{mode(false);tools('cameras')}
+  $('draw').onclick=()=>{mode(true);tools('pens')}
   $('home').onclick=()=>{mode(false);home()}
   $('width').oninput=()=>{erase(false);$('weight').textContent=$('width').value}
   const drawIcon=$('draw').querySelector('svg'),nib=drawIcon.innerHTML
@@ -383,14 +378,13 @@ function mount(model){
   }
   ink.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=undefined;inkRevision++;persist()}}
   function snapshot(){
-    if(strokes.length)mode(true)
     render()
     const out=document.createElement('canvas')
     out.width=ink.width;out.height=ink.height
     const c=out.getContext('2d')
     c.drawImage(renderer.domElement,0,0)
     c.drawImage(ink,0,0)
-    return out.toDataURL()
+    return out
   }
   {
     let dismissTimer
@@ -442,143 +436,51 @@ function mount(model){
     if(model.warning){$('notice').textContent=model.warning;$('notice').hidden=false}
     if(!model.original&&!embedded&&new URLSearchParams(location.search).get('download')==='3dm')void exportModel(true)
   }
-  const imageBlob=data=>new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})
-  if(embedded)initPilot()
-  let caseId
-  let attachedBy,attachedPng,handledRevision=0,queued
-  function updateAttachLabel(){
-    const label=attachedBy?'다시 첨부':'첨부'
-    $('send').setAttribute('aria-label',label)
-    $('send').title=label
+  function hasInk(canvas){
+    return new Uint32Array(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data.buffer).some(p=>p!==0)
   }
-  const canCopy=!!(navigator.clipboard?.write&&window.ClipboardItem)
-  function copySketch(data){
-    return navigator.clipboard.write([new ClipboardItem({'image/png':imageBlob(data)})])
-  }
+  if(embedded)initPilot(()=>{
+    if(!strokes.some(s=>!s.erase))return
+    const lines=document.createElement('canvas')
+    lines.width=ink.width;lines.height=ink.height
+    const pen=lines.getContext('2d')
+    pen.setTransform(ctx.getTransform())
+    paintLines(pen)
+    if(hasInk(lines))return lines
+  })
+  $('closeCopy').onclick=()=>$('copySheet').close()
+  $('copySheet').onclose=()=>$('copyImage').removeAttribute('src')
   $('copySketch').onclick=async()=>{
-    try{await copySketch(attachedPng);hint('채팅 입력창에 붙여넣으세요.')}
-    catch{hint('이 환경에서는 이미지 복사를 지원하지 않습니다.')}
-  }
-  const prior=window.openai?.widgetState?.privateContent
-  if(embedded&&prior?.sketchId&&prior.model===activeUrl){
-    attachedBy='widget'
-    $('attachment').hidden=false
-    updateAttachLabel()
-    $('thumb').alt='첨부된 스케치'
-    if(prior.preview?.startsWith('data:image/png;base64,'))$('thumb').src=prior.preview
-  }
-  async function stage(data){
-    const note='현재 3DM에 표시한 수정 스케치입니다. 다음 사용자 메시지와 함께 참고하세요.'
-    const api=window.openai
-    if(api?.uploadFile&&api?.setWidgetState&&(!attachedBy||attachedBy==='widget')){
-      try{
-        const miniature=document.createElement('canvas')
-        miniature.width=160;miniature.height=100
-        const ratio=Math.min(160/ink.width,100/ink.height)
-        const img=new Image()
-        img.src=data
-        await img.decode()
-        miniature.getContext('2d').drawImage(img,(160-ink.width*ratio)/2,(100-ink.height*ratio)/2,ink.width*ratio,ink.height*ratio)
-        const blob=imageBlob(data)
-        const {fileId}=await api.uploadFile(new File([blob],'IDEASTAGE-sketch.png',{type:'image/png'}))
-        if(!fileId)throw Error('upload')
-        await api.setWidgetState({modelContent:note,privateContent:{model:activeUrl,sketchId:fileId,preview:miniature.toDataURL()},imageIds:[fileId]})
-        attachedBy='widget'
-        return
-      }catch(e){
-        if(attachedBy)throw e
-      }
-    }
-    await stageContext([{type:'text',text:note},{type:'image',mimeType:'image/png',data:data.split(',')[1]}])
-    attachedBy='context'
-  }
-  $('send').hidden=!embedded
-  function finishSketch(){
-    // Capture the annotated view before returning control to the camera.
-    // A restored draft, a mere pause, or reopening an unchanged sketch does nothing.
-    try{
-      const marked=strokes.some(s=>!s.erase)&&(!strokes.some(s=>s.erase)||
-        new Uint32Array(ctx.getImageData(0,0,ink.width,ink.height).data.buffer).some(pixel=>pixel!==0))
-      queued={revision:inkRevision,data:marked?snapshot():null}
-      flushSketch()
-    }catch{hint('스케치를 준비할 수 없습니다. 스케치에서 클립을 눌러 다시 시도하세요.')}
-  }
-  function flushSketch(){
-    if(!queued||busy)return
-    const {data,revision}=queued
-    queued=null
-    if(revision===handledRevision)return
-    if(data)void attachSketch(data,revision,true)
-    else if(attachedBy)void removeSketch(revision)
-    else handledRevision=revision
-  }
-  function finishAttachment(){
-    busy=false
-    $('remove').disabled=false
-    paint()
-    flushSketch()
-  }
-  $('send').onclick=()=>{
-    if(busy||pointer!==undefined)return
-    try{void attachSketch(snapshot(),inkRevision,false)}
-    catch{hint('스케치를 준비할 수 없습니다.')}
-  }
-  async function attachSketch(data,revision,automatic){
-    busy=true;paint()
-    $('remove').disabled=true
-    hint('다음 메시지에 스케치 연결 중…')
-    try{
-      // Study consent covers the explicit clip action only.
-      const sample=automatic?undefined:pilotSample(ink)
-      await stage(data)
-      handledRevision=revision
-      attachedPng=data
-      $('copySketch').hidden=!canCopy
-      $('thumb').src=data
-      $('attachment').hidden=false
-      updateAttachLabel()
-      if(!automatic&&drawing&&revision===inkRevision)mode(false)
-      hint('다음 메시지의 참고 이미지로 연결했습니다.')
-      try{
-        const old=caseId
-        caseId=sample?await submitSample(sample):undefined
-        if(old)await removeSample(old)
-        if(caseId)hint('Sketch lines shared for the study.')
-      }catch{hint('연구 자료 처리 상태를 확인하지 못했습니다.')}
-    }catch{
-      if(automatic){
-        hint(attachedBy?'교체 실패 · 이전 스케치가 연결되어 있습니다.':'자동 연결 실패 · 스케치에서 클립을 눌러 다시 시도하세요.')
-        return
-      }
-      try{
-        if(attachedBy)throw Error('previous sketch active')
-        await copySketch(data)
-        hint('자동 첨부 미지원 · 복사한 스케치를 채팅에 붙여넣으세요.')
-      }catch{hint(attachedBy?'교체 실패 · 이전 스케치가 첨부되어 있습니다.':'스케치를 첨부할 수 없습니다. 스케치는 뷰어에 남아 있습니다.')}
-    }finally{finishAttachment()}
-  }
-  $('remove').onclick=()=>removeSketch(inkRevision)
-  async function removeSketch(revision){
-    if(busy)return
+    if(!drawing||busy||pointer!==undefined)return
+    if(!hasInk(ink))return hint('복사할 선을 그려 주세요.')
+    const revision=inkRevision
     busy=true
-    $('remove').disabled=true
+    $('copySketch').disabled=true
+    let image
     try{
-      if(attachedBy==='widget')await window.openai.setWidgetState({modelContent:'',privateContent:{},imageIds:[]})
-      else await stageContext([])
-      attachedBy=null
-      handledRevision=revision
-      attachedPng=null
-      $('copySketch').hidden=true
-      hint('스케치 연결을 해제했습니다.')
-      if(caseId){
-        try{await removeSample(caseId);caseId=null}
-        catch{hint('Use Study settings to retry deletion.')}
-      }
-      $('attachment').hidden=true
-      $('thumb').removeAttribute('src')
-      updateAttachLabel()
-    }catch{hint('첨부 해제 실패 · 다시 시도하세요.')}
-    finally{finishAttachment()}
+      image=snapshot()
+      // Start writing during the tap. WebKit can lose user activation while PNG encoding runs.
+      if(!navigator.clipboard?.write||!window.ClipboardItem)throw Error('clipboard')
+      const png=new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(Error('png')),'image/png'))
+      await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+    }catch{
+      if(image){
+        $('copyImage').src=image.toDataURL('image/png')
+        $('copySheet').showModal()
+      }else hint('스케치를 복사할 수 없습니다.')
+      return
+    }finally{busy=false;paint()}
+    if(revision!==inkRevision||pointer!==undefined)return hint('복사한 뒤 스케치가 바뀌었습니다. 최신 그림을 다시 복사하세요.')
+    if(drawing)mode(false)
+    hint(embedded?'복사 완료 · 채팅 입력창에 붙여넣으세요.':'스케치를 복사했습니다.')
+    if(embedded&&document.body.classList.contains('full')){
+      try{
+        const reply=window.openai?.requestDisplayMode
+          ?await window.openai.requestDisplayMode({mode:'inline'})
+          :await hostRequest('ui/request-display-mode',{mode:'inline'},2500)
+        if((reply?.mode||reply?.displayMode)==='inline')context({displayMode:'inline'})
+      }catch{hint('복사 완료 · 전체 화면을 닫고 채팅에 붙여넣으세요.')}
+    }
   }
   $('status').hidden=true
   $('recovery').hidden=true
@@ -652,10 +554,11 @@ function report(code){
   }
   $('remedy').textContent=remedy[code]||remedy[code[0]]
   const expired=code==='T04'||code==='T11'
+  if(expired)$('retry').hidden=$('recovery').hidden=true
   if(expired||requestedRetry&&['T01','T02','T08','T10','T13','T14','S02'].includes(code)){
     $('remedy').textContent='“'+requestText+'”'
     if(canMessage||typeof window.openai?.sendFollowUpMessage==='function'){
-      $('retry').hidden=!expired||!reconnect
+      $('retry').hidden=true
       $('recovery').hidden=$('askOriginal').hidden=false
     }
   }
@@ -708,8 +611,21 @@ async function openFile(source){
   $('status').hidden=false
   progress('원본 연결 중')
   try{
+    const oldTicket=embedded&&source.relayTicket
+    if(embedded&&source.fileId&&!oldTicket?.startsWith('a1.')){
+      const permanent=await archiveTicket(window.openai,source.fileId)
+      if(permanent)source.relayTicket=permanent
+    }
     const ticket=embedded&&source.relayTicket
-    const saved=ticket&&!source.fileBytes&&await restore(ticket)
+    let saved
+    if(embedded&&!source.fileBytes){
+      if(ticket)saved=await restore(ticket)
+      if(!saved&&oldTicket&&oldTicket!==ticket)saved=await restore(oldTicket)
+      if(!saved){
+        const key=await cardKey(window.openai,source.fileId)
+        if(key)saved=await restore(key)
+      }
+    }
     if(pending)return
     const file=saved?.blob||await resolveFile(source)
     if(pending)return
@@ -723,7 +639,25 @@ async function openFile(source){
     activeUrl='sha256:'+model.key
     mount(model)
     if(ticket&&!saved)void remember(ticket,file,model.key)
-    if(embedded&&!ticket&&source.fileId)awaitingTicket={fileId:source.fileId,file,hash:model.key}
+    if(embedded){
+      const host=window.openai,state=host?.widgetState
+      // Retire this viewer's former automatic sketch context on a matching card.
+      if(state?.privateContent?.sketchId&&state.privateContent.model===activeUrl){
+        try{
+          const {sketchId,preview,model:priorModel,...rest}=state.privateContent
+          host.setWidgetState({...state,modelContent:'',imageIds:[],privateContent:rest})
+        }catch{}
+      }
+      if(source.relayTicket?.startsWith('a1.')){
+        void archiveTicket(host,source.fileId,source.relayTicket)
+      }else if(source.fileId&&(source.validatedUrl||source.url)){
+        void upgradeArchive(source).then(key=>key&&archiveTicket(host,source.fileId,key)).catch(()=>{})
+      }
+      if(!ticket&&source.fileId){
+        awaitingTicket={fileId:source.fileId,file,hash:model.key}
+        if(!saved)void cardKey(host,source.fileId,true).then(key=>key&&remember(key,file,model.key))
+      }
+    }
     if(pending)retainLateTicket(pending.fileId,pending)
     lastSource=lastResult=lastMeta=toolInput=null
   }catch(e){
@@ -733,6 +667,16 @@ async function openFile(source){
       const code=e instanceof ReviewError?e.code:memory?'S01':stage
       waitingForRefresh=!!source.fileId&&['T04','T11','T01'].includes(code)&&typeof window.openai?.getFileDownloadUrl!=='function'
       report(code)
+      if(code==='T04'&&source.fileId&&!source.retried){
+        // Hosts sometimes expose the refresh helper before it can issue a usable URL.
+        const retry=()=>{
+          if(activeUrl||loading||lastSource!==source||source.retried)return
+          if(!window.openai?.getFileDownloadUrl&&!window.openai?.widgetState?.privateContent?.archive)return
+          source.retried=true
+          openFile(source)
+        }
+        setTimeout(retry,4500)
+      }
     }
   }finally{
     loading=false
@@ -744,9 +688,7 @@ $('retry').onclick=()=>{
   requestedRetry=true
   const host=window.openai
   const {data,meta}=widgetResult(host,lastSource?.fileId)
-  const input=host?.toolInput?.file
   if((meta?.fileBytes||meta?.relayTicket)&&(!data?.fileId||data.fileId===lastSource?.fileId))return receive(data,meta)
-  if(input?.file_id===lastSource?.fileId&&input?.download_url)lastSource.url=input.download_url
   openFile(lastSource)
 }
 $('askOriginal').onclick=async()=>{
@@ -785,6 +727,7 @@ function retainLateTicket(fileId,meta){
   if(awaitingTicket&&fileId===awaitingTicket.fileId&&typeof meta?.relayTicket==='string'&&meta.relayTicket&&
      (!meta.sha256||meta.sha256===awaitingTicket.hash)){
     void remember(meta.relayTicket,awaitingTicket.file,awaitingTicket.hash)
+    if(meta.relayTicket.startsWith('a1.'))void archiveTicket(window.openai,fileId,meta.relayTicket)
     awaitingTicket=null
   }
 }
@@ -822,9 +765,6 @@ function post(method,params,id){
   parent.postMessage({jsonrpc:'2.0',method,params,...(id?{id}:{})},'*')
 }
 let seq=10
-function stageContext(content){
-  return hostRequest('ui/update-model-context',{content})
-}
 function downloadFile(resource){
   return hostRequest('ui/download-file',{contents:[{type:'resource',resource}]},60000)
 }
@@ -832,15 +772,15 @@ function hostRequest(method,params,wait=6000){
   return new Promise((resolve,reject)=>{
     const id=++seq
     const timeout=setTimeout(()=>done(false),wait)
-    function done(ok){
+    function done(ok,result){
       clearTimeout(timeout)
       window.removeEventListener('message',receiveReply)
-      if(ok)resolve()
+      if(ok)resolve(result)
       else reject(Error(method))
     }
     function receiveReply(e){
       if(e.source===parent&&e.data?.jsonrpc==='2.0'&&e.data.id===id)
-        done(!!e.data.result&&!e.data.error&&!e.data.result.isError)
+        done(!!e.data.result&&!e.data.error&&!e.data.result.isError,e.data.result)
     }
     window.addEventListener('message',receiveReply)
     post(method,params,id)
@@ -888,7 +828,7 @@ if(embedded){
       else receive(params?.structuredContent,params?._meta)
     }
   })
-  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.12.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
+  post('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'IDEASTAGE',version:'1.14.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},1)
   picker()
   const legacy=e=>{
     const host=e?.detail?.globals||window.openai

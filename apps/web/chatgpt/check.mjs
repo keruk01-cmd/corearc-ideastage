@@ -4,6 +4,15 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js'
 import {PerspectiveCamera,Vector3,Raycaster} from 'three'
 import {projections} from './camera.mjs'
 import {widgetResult} from './widget-result.mjs'
+import {archive as durable,capability} from '../../../supabase/functions/ideastage-archive/store.mjs'
+import {cardKey} from './retained.mjs'
+const privateCard=()=>({setWidgetState(state){this.widgetState=state}})
+const firstCard=privateCard()
+const firstKey=await cardKey(firstCard,'first',true)
+assert(firstKey&&await cardKey(firstCard,'first')===firstKey)
+assert.equal(await cardKey(firstCard,'second'),undefined)
+assert.notEqual(await cardKey(privateCard(),'first',true),firstKey)
+
 import initRhino from 'rhino3dm'
 import {sampled,planarTrim} from './display-geometry.mjs'
 import {createHash,randomBytes} from 'node:crypto'
@@ -205,6 +214,7 @@ try{
  await page.route('https://files.openai.com/model',route=>route.fulfill({headers,body:bytes}))
  await page.route('https://corearc.kr/ideastage/cad/rhino3dm.wasm',route=>route.fulfill({headers,path:'../public/cad/rhino3dm.wasm',contentType:'application/wasm'}))
  await page.route('https://chatgpt.com/host',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
+ await page.route('https://corearc.kr/api/ideastage-mcp',route=>route.fulfill({headers,status:410}))
  await page.goto('https://chatgpt.com/host')
  await page.setContent('<iframe width="460" height="440"></iframe>')
  const pilotCalls=[]
@@ -229,7 +239,7 @@ try{
        window.contextLength=e.data.params.content[1]?.data.length??0
        reply({id:e.data.id,result:{}})
      }
-     if(e.data.method==='ui/request-display-mode')reply({id:2,result:{mode:'fullscreen'}})
+     if(e.data.method==='ui/request-display-mode')reply({id:e.data.id,result:{mode:e.data.params.mode}})
      if(e.data.method==='ui/open-link')window.openedLink=true
      if(e.data.method==='ui/download-file'){
        const [{type,resource}]=e.data.params.contents
@@ -340,6 +350,15 @@ try{
  const fallback={setHeader(){},status(){return this},json(value){this.result=value.result}}
  const realFetch=globalThis.fetch
  try{
+   globalThis.fetch=async()=>new Response('',{status:403})
+   await handler({method:'POST',headers:{'content-type':'application/json'},body:{
+     jsonrpc:'2.0',id:16,method:'tools/call',params:{name:'review_file',arguments:{
+       file:{file_id:'file_test',file_name:'test.3dm',download_url:'https://files.openai.com/signed-test'}
+     }}
+   }},fallback)
+   assert.equal(fallback.result.structuredContent.relayCode,'T04')
+   assert.match(fallback.result.content[0].text,/Retry only once/)
+   assert(!JSON.stringify(fallback.result).includes('signed-test'))
    const fixture=rhino.File3dm.fromByteArray(bytes)
    for(let i=0;i<20;i++)fixture.strings().set('sample'+i,randomBytes(120000).toString('hex'))
    const noisy=Buffer.from(fixture.toByteArray())
@@ -358,6 +377,59 @@ try{
      })
      await handler({method:'POST',headers:{'content-type':'text/plain;charset=UTF-8'},body},res)
      return {status:res.code||200,headers,body:Buffer.concat(chunks)}
+   }
+   // The archive survives a cold worker, an expired origin and eviction of all relay keys.
+   const priorVercel=process.env.VERCEL
+   try{
+     const file={file_id:'fixture',file_name:'test.3dm',download_url:'https://files.openai.com/fixture'}
+     const encrypted=new Map()
+     const store={get:async name=>encrypted.get(name),put:async(name,data)=>{
+       if(encrypted.has(name))return false
+       encrypted.set(name,data)
+       return true
+     }}
+     let originalReads=0
+     globalThis.fetch=async(url,options)=>{
+       assert(url.endsWith('/ideastage-archive'))
+       const {secret,action,fileId,url:link}=JSON.parse(options.body)
+       const vault=await durable(store,secret)
+       let info=await vault.manifest()
+       if(!info&&action==='save'){
+         assert.equal(secret,await capability(fileId,link))
+         originalReads++
+         info=await vault.save(new Response(noisy).body)
+       }
+       return info?new Response(vault.read(info),{headers:{'x-archive-bytes':String(info.size)}}):new Response(null,{status:404})
+     }
+     process.env.VERCEL='1'
+     const saved={setHeader(){},status(){return this},json(reply){this.result=reply.result}}
+     await handler({method:'POST',headers:{'content-type':'application/json'},body:{
+       jsonrpc:'2.0',id:19,method:'tools/call',params:{name:'review_file',arguments:{file}}
+     }},saved)
+     const stable=saved.result._meta.relayTicket
+     assert.match(stable,/^a1\.[a-f0-9]{64}$/)
+     assert(!JSON.stringify(saved.result.structuredContent).includes(stable))
+     assert(encrypted.size>=4)
+     for(const data of encrypted.values())assert(!Buffer.from(data).includes('3D Geometry File Format'))
+     delete process.env.VERCEL
+     const future=Date.now
+     try{
+       const later=future()+365*86400000
+       Date.now=()=>later
+       const copy=await stream(stable)
+       assert(noisy.equals(copy.body))
+       assert.equal(originalReads,1)
+       assert.equal((await stream('a1.'+'0'.repeat(64))).status,410)
+     }finally{Date.now=future}
+     const vault=await durable(store,stable.slice(3))
+     const info=await vault.manifest()
+     encrypted.values().next().value[20]^=1
+     await assert.rejects(()=>new Response(vault.read(info)).arrayBuffer())
+     console.log('PASS immutable encrypted archive, one-year clock jump, new worker, wrong key and corruption')
+   }finally{
+     if(priorVercel===undefined)delete process.env.VERCEL
+     else process.env.VERCEL=priorVercel
+     globalThis.fetch=async()=>new Response(noisy)
    }
    const ticket=fallback.result._meta.relayTicket
    const now=Date.now
@@ -478,20 +550,71 @@ try{
      assert(!widgetResult(host,'unrelated').meta)
    }
    let relayCalls=0
-   await page.route(endpoint,route=>{
+   await page.route(endpoint,async route=>{
+     const request=route.request().postData()
+     if(request==='keep:'+JSON.stringify(['file_test','https://files.openai.com/migrate']))return route.fulfill({headers,status:204})
+     if(request==='a1.'+await capability('file_test','https://files.openai.com/migrate'))return route.fulfill({headers,status:200,body:bytes})
+     if(request.startsWith('keep:'))return route.fulfill({headers,status:410})
      relayCalls++
      return route.fulfill({headers,status:route.request().postData()==='expired-origin'?403:410})
    })
+   await page.route('https://files.openai.com/expired',route=>route.fulfill({headers,status:403}))
+   await idOnly()
+   await intro.locator('#status').evaluate(()=>{
+     window.openai={toolInput:{file:{file_id:'file_test',download_url:'https://files.openai.com/expired'}},
+       setWidgetState:s=>{parent.cardState=s;window.openai.widgetState=s}}
+   })
+   await signedInput()
+   await intro.locator('#orbit').waitFor()
+   await page.waitForFunction(()=>window.cardState?.privateContent?.archive?.secret)
+   assert(!JSON.stringify(await page.evaluate(()=>window.cardState)).match(/file_test|https:|3dm|imageIds/))
+   await page.waitForFunction(async()=>{
+     const raw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lookup:card:'+window.cardState.privateContent.archive.secret))
+     const key=Array.from(new Uint8Array(raw),b=>b.toString(16).padStart(2,'0')).join('')
+     const db=await new Promise(resolve=>{const op=indexedDB.open('ideastage-archives');op.onsuccess=()=>resolve(op.result)})
+     const req=db.transaction('encrypted').objectStore('encrypted').get(key)
+     db.close()
+     return new Promise(resolve=>{req.onsuccess=()=>resolve(!!req.result)})
+   })
+   await idOnly()
+   await intro.locator('#status').evaluate(()=>{
+     window.openai={widgetState:parent.cardState,setWidgetState(){},toolInput:{file:{file_id:'file_test',download_url:'https://files.openai.com/expired'}}}
+     window.dispatchEvent(new Event('openai:set_globals'))
+   })
+   await intro.locator('#orbit').waitFor({timeout:9500})
+   const recovered=page.waitForEvent('download')
+   await intro.locator('#cad').tap()
+   assert(bytes.equals(await readFile(await (await recovered).path())))
+   console.log('PASS fresh MCP input beats stale host URL and ticketless card recovers encrypted original')
+   const migrationInput=()=>page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({
+     jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:{file:{
+       file_id:'file_test',file_name:'test.3dm',download_url:'https://files.openai.com/migrate'
+     }}}
+   },'*'))
+   await page.route('https://files.openai.com/migrate',route=>route.fulfill({headers,body:bytes}))
+   await idOnly()
+   await intro.locator('#status').evaluate(()=>{
+     window.openai={setWidgetState(s){this.widgetState=s;parent.migrated=s}}
+   })
+   await migrationInput()
+   await intro.locator('#orbit').waitFor()
+   await page.waitForFunction(()=>window.migrated?.privateContent?.durable?.ticket)
+   await page.route('https://files.openai.com/migrate',route=>route.fulfill({headers,status:403}))
+   await idOnly()
+   await migrationInput()
+   await intro.locator('#orbit').waitFor({timeout:12000})
+   assert(!await page.evaluate(()=>window.sent))
+   console.log('PASS old input restored from remote after expiry without private metadata or device key')
    const oldCard=relayTicket=>({structuredContent:data,_meta:{relayTicket}})
    await expectCode(oldCard('expired-origin'),'T04')
-   assert(await intro.locator('#retry').isVisible()&&await intro.locator('#askOriginal').isVisible())
+   assert(await intro.locator('#retry').isHidden()&&await intro.locator('#askOriginal').isVisible())
    await intro.locator('#status').evaluate(()=>{
      window.openai={getFileDownloadUrl:async({fileId})=>({downloadUrl:fileId==='file_test'?'https://files.openai.com/model':''})}
      window.dispatchEvent(new Event('openai:set_globals'))
    })
    await intro.locator('#orbit').waitFor()
    await expectCode(oldCard('expired-ticket'),'T11')
-   assert(await intro.locator('#retry').isVisible()&&await intro.locator('#askOriginal').isVisible())
+   assert(await intro.locator('#retry').isHidden()&&await intro.locator('#askOriginal').isVisible())
    await intro.locator('main').screenshot({path:'dist/recover-expired.png'})
    await intro.locator('#status').evaluate((_,envelope)=>{
      window.openai={toolResponseMetadata:{status:'complete',mcp_tool_result:envelope}}
@@ -580,72 +703,30 @@ try{
  await frame.locator('#ink').tap({position:{x:260,y:260}})
  assert(await frame.locator('#penSettings').isHidden())
  await frame.locator('main').screenshot({path:'dist/sketch-controls.png'})
- await frame.locator('#send').click()
- await frame.locator('#thumb').waitFor()
+ assert.equal(await frame.locator('#send,#thumb,#attachment,#remove').count(),0)
+ assert.equal(await frame.locator('#copySketch').innerText(),'복사')
+ await frame.locator('#scene').evaluate(()=>{
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async ([item])=>{
+     const blob=await item.getType('image/png')
+     const bitmap=await createImageBitmap(blob)
+     const canvas=document.createElement('canvas')
+     canvas.width=bitmap.width;canvas.height=bitmap.height
+     const ctx=canvas.getContext('2d')
+     ctx.drawImage(bitmap,0,0)
+     const d=canvas.width/document.querySelector('#ink').clientWidth
+     const [r,g,b,a]=ctx.getImageData(260*d,260*d,1,1).data
+     window.pngCopied=blob.type==='image/png'&&blob.size>1000&&a>0&&r>g&&r>b&&ctx.getImageData(0,0,1,1).data[3]>0
+   }}})
+ })
+ await frame.locator('#copySketch').tap()
+ await frame.locator('body.inline').waitFor()
+ assert(await frame.locator('#scene').evaluate(()=>window.pngCopied))
  assert(await frame.locator('#draw.hasInk svg').isVisible())
- assert.equal(await frame.locator('#send').getAttribute('aria-label'),'다시 첨부')
- assert.equal(await frame.locator('#send svg').count(),1)
- assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),['sketch-id'])
- assert(!await page.evaluate(()=>window.sent))
- await frame.locator('#remove').click()
- await frame.locator('#attachment').waitFor({state:'hidden'})
- assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
- const uploadCount=()=>frame.locator('#scene').evaluate(()=>window.uploads)
- await frame.locator('#scene').evaluate(()=>{
-   window.uploads=0
-   window.openai.uploadFile=async file=>({fileId:file.type==='image/png'&&file.size>1000?'auto-'+(++window.uploads):null})
- })
- await frame.locator('#draw').tap()
- await frame.locator('#orbit').tap()
- assert.equal(await uploadCount(),0)
- for(const n of [1,2]){
-   await frame.locator('#draw').tap()
-   await frame.locator('#ink').tap({position:{x:230+n*12,y:230}})
-   assert.equal(await uploadCount(),n-1)
-   await frame.locator('#orbit').tap()
-   await page.waitForFunction(n=>window.staged?.imageIds[0]==='auto-'+n,n)
-   await frame.locator('#thumb').waitFor()
-   assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),['auto-'+n])
-   await frame.locator('#draw').tap()
-   await frame.locator('#orbit').tap()
-   assert.equal(await uploadCount(),n)
- }
- await frame.locator('#draw').tap()
- for(let i=0;i<10&&await frame.locator('#undo').isEnabled();i++)await frame.locator('#undo').tap()
- assert(await frame.locator('#undo').isDisabled())
- await frame.locator('#orbit').tap()
- await frame.locator('#attachment').waitFor({state:'hidden'})
- assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
- assert.equal(await uploadCount(),2)
- assert(!await page.evaluate(()=>window.sent))
+ assert.match(await frame.locator('#hint').innerText(),/복사 완료/)
+ assert(!await page.evaluate(()=>window.sent||window.staged?.imageIds?.length||window.contextLength))
  assert.equal(pilotCalls.length,0)
- console.log('PASS camera stages changed PNG once, replaces, clears blank, skips unchanged and never sends')
+ console.log('PASS one tap copies composited PNG with ink and returns inline, no automatic chat attachment')
  await frame.locator('#scene').evaluate(()=>{
-   window.openai.uploadFile=async()=>{
-     if(++window.uploads===3)await new Promise(resolve=>{window.resumeUpload=resolve})
-     return {fileId:'auto-'+window.uploads}
-   }
- })
- for(const x of [180,210,240]){
-   await frame.locator('#draw').tap()
-   await frame.locator('#ink').tap({position:{x,y:210}})
-   await frame.locator('#orbit').tap()
- }
- await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.resumeUpload!=null)
- assert.equal(await uploadCount(),3)
- await frame.locator('#scene').evaluate(()=>window.resumeUpload())
- await page.waitForFunction(()=>window.staged?.imageIds[0]==='auto-4')
- assert.equal(await uploadCount(),4)
- await frame.locator('#remove').tap()
- await frame.locator('#attachment').waitFor({state:'hidden'})
- await frame.locator('#draw').tap()
- await frame.locator('#orbit').tap()
- assert.deepEqual(await page.evaluate(()=>window.staged.imageIds),[])
- assert.equal(await uploadCount(),4)
- assert(!await page.evaluate(()=>window.sent))
- console.log('PASS slow upload coalesces later edits and removal survives reopening')
- await frame.locator('#scene').evaluate(()=>{
-   window.openai.uploadFile=async()=>{throw Error('upload unavailable')}
    Object.defineProperty(navigator,'canShare',{value:()=>true})
    Object.defineProperty(navigator,'platform',{value:'iPad'})
    window.openai.openExternal=()=>{window.externalOpened=true}
@@ -671,11 +752,15 @@ try{
  console.log('PASS rejected iPad sharing offers file save without browser navigation')
  await frame.locator('#draw').click()
  await frame.locator('#ink').tap({position:{x:200,y:220}})
- await frame.locator('#send').click()
- await page.waitForFunction(()=>window.contextLength>1000)
- await frame.locator('#remove').click()
- await page.waitForFunction(()=>window.contextLength===0)
- console.log('PASS unmodified 3DM share and fallback after upload rejection')
+ await frame.locator('#scene').evaluate(()=>navigator.clipboard.write=async()=>{throw new DOMException('blocked','NotAllowedError')})
+ await frame.locator('#copySketch').tap()
+ await frame.locator('#copySheet[open]').waitFor()
+ assert(await frame.locator('#copyImage').evaluate(async img=>{await img.decode();return img.naturalWidth>0}))
+ await frame.locator('#closeCopy').tap()
+ assert(await frame.locator('#ink.on').isVisible())
+ await frame.locator('#orbit').tap()
+ assert(!await page.evaluate(()=>window.sent||window.staged?.imageIds?.length||window.contextLength))
+ console.log('PASS denied clipboard permission keeps sketch and shows manual image copy')
  assert.equal(pilotCalls.length,0)
  // Closing is permanent for this storage. Simulate a separate first-time participant.
  await frame.locator('#scene').evaluate(()=>localStorage.removeItem('ideastage:pilot-1-intro'))
@@ -709,11 +794,9 @@ try{
  assert(await frame.locator('#studySettings').isHidden())
  assert.deepEqual(pilotCalls.map(x=>x.action),['enable'])
  await frame.locator('#orbit').tap()
- await frame.locator('#thumb').waitFor()
  assert.deepEqual(pilotCalls.map(x=>x.action),['enable'])
- await frame.locator('#draw').tap()
- await frame.locator('#send').click()
- await frame.locator('#thumb').waitFor()
+ await frame.locator('#studySettings').tap()
+ await frame.locator('#shareLines').tap()
  await frame.getByText(/Sketch lines shared/).waitFor()
  assert.deepEqual(pilotCalls.map(x=>x.action),['enable','submit'])
  assert(!('memo' in pilotCalls[1]))
@@ -724,10 +807,8 @@ try{
    ctx.drawImage(img,0,0)
    return ctx.getImageData(0,0,1,1).data[3]===0
  },pilotCalls[1].ink))
- assert(!(await page.evaluate(()=>window.staged.modelContent)).includes('메모'))
- await frame.locator('#remove').click()
- await frame.locator('#attachment').waitFor({state:'hidden'})
- await frame.locator('#studySettings').click()
+ await frame.locator('#shareLines').click()
+ await frame.getByText('Sample removed.').waitFor()
  await frame.locator('#consent').click()
  await frame.locator('#policy').waitFor({state:'hidden'})
  assert(await frame.locator('#studySettings').isHidden())
@@ -822,11 +903,8 @@ try{
  }
  console.log('PASS automatic inline 3DM file and verified bytes, no picker or host file API, fullscreen ink')
  await frame.locator('#orbit').tap()
- await page.waitForFunction(()=>window.contextLength>1000)
- await frame.locator('#remove').click()
- await page.waitForFunction(()=>window.contextLength===0)
- assert(!await page.evaluate(()=>window.sent))
- console.log('PASS staged image IDs and context fallback, removal without sending')
+ assert(!await page.evaluate(()=>window.sent||window.contextLength||window.staged?.imageIds?.length))
+ console.log('PASS camera leaves sketch local without sending')
  const pair=Buffer.from(archive(rhino,[{shape:'box',center:[-1,0,0],size:[1.6,2,2],material:'wood'},{shape:'sphere',center:[1,0,0],size:[1.6,2,2],material:'glass'}]))
  const shoe=direct(pair)
  await page.setContent('<iframe width="460" height="440"></iframe>')

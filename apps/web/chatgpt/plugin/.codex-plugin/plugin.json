@@ -1,6 +1,6 @@
 {
   "name": "ideastage",
-  "version": "1.12.0",
+  "version": "1.14.0",
   "description": "Review native Rhino NURBS and Brep 3DM files and mark up views for feedback without modifying the source.",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",

@@ -37,12 +37,13 @@ function register(){
 }
 function sync(){
   const state=read()
+  $('shareLines').hidden=!state?.enabled
   $('studySettings').hidden=!state
   $('consent').textContent=state?'Stop sharing & delete samples':'ACCEPT'
   $('studySettings').textContent=state?.pending?(registration?'Study · Connecting…':'Study · Pending'):'Study settings'
   $('pilotInfo').textContent=state?.pending?'Your choice is saved. Sharing starts after the server confirms it.':state?.enabled?'Sharing until '+new Date(state.until).toLocaleDateString('en-US')+'.':state?'Sharing is off. Retry deletion.':''
 }
-export function initPilot(){
+export function initPilot(currentLines){
   sync()
   void register()
   window.addEventListener('online',register)
@@ -79,6 +80,26 @@ export function initPilot(){
   $('studySettings').onclick=()=>{void register();openPolicy()}
   dialog.addEventListener('close',()=>{try{localStorage.setItem(seen,'1')}catch{}})
   $('closePolicy').onclick=()=>$('policy').close()
+  let caseId
+  $('shareLines').onclick=async()=>{
+    const button=$('shareLines')
+    button.disabled=true
+    try{
+      if(caseId){
+        await removeSample(caseId)
+        caseId=null
+        $('pilotInfo').textContent='Sample removed.'
+      }else{
+        const lines=currentLines()
+        if(!lines){$('pilotInfo').textContent='Draw a sketch first.';return}
+        caseId=await submitSample(pilotSample(lines))
+        if(!caseId)throw Error('sample')
+        $('pilotInfo').textContent='Sketch lines shared for the study.'
+      }
+      button.textContent=caseId?'Remove shared sketch':'Share current sketch lines'
+    }catch{$('pilotInfo').textContent='Could not confirm the request. Try again.'}
+    finally{button.disabled=false}
+  }
   $('consent').onclick=async()=>{
     const prior=read()
     $('consent').disabled=true
