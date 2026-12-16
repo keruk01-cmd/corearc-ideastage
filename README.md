@@ -1,17 +1,24 @@
 # IDEASTAGE
 
-## ChatGPT에서 3D 모델 검토하기
+## ChatGPT 플러그인 · IDEASTAGE 1.17.0
 
-ChatGPT가 NURBS 곡면 또는 Brep으로 구성된 3DM을 완성하면 IDEASTAGE가 같은 대화에서 원본을 엽니다. 독립 메시가 포함된 파일은 거부합니다. **확대 → 회전 → 스케치 → 첨부** 순서로 표시한 뒤 채팅에 수정할 내용을 입력하세요. 부재별 재질을 편집하고 Rhino 8 사본을 저장할 수 있습니다.
+ChatGPT에서 **IDEASTAGE**를 선택하고 사진이나 스케치로 모델 생성·수정을 요청하세요. ChatGPT가 완성한 Rhino 3DM을 같은 답변에서 열도록 설정했습니다. 채팅 뷰어는 NURBS 곡면과 Brep을 지원하며 독립 메시가 섞인 파일은 열지 않습니다.
+
+| 하려는 작업 | 사용 방법 |
+| --- | --- |
+| ChatGPT에서 그림으로 수정 요청 | 원하는 구도를 잡고 오른쪽 **캡처**를 누른 뒤 채팅 입력창에 **붙여넣기**를 선택하세요. 이미지 편집 도구가 제공되면 그 위에 그릴 수 있습니다. |
+| 뷰어에서 그린 선까지 전달 | 왼쪽 **스케치 → 복사**를 누른 뒤 채팅 입력창에 붙여넣으세요. |
+| Rhino 파일 보내기 | **3DM 공유**에서 수신처를 선택하세요. 직접 공유가 제한되면 **3DM 링크 만들기 → 링크 복사**를 사용하세요. 링크를 가진 누구나 7일간 다운로드할 수 있습니다. |
+| 이전 모델 다시 열기 | 기존 대화를 다시 열고 뷰어 오른쪽의 버전을 확인하세요. 카드가 없거나 구버전이 계속 보이면 같은 대화에서 “기존 3DM을 다시 만들지 말고 IDEASTAGE 최신 뷰어로 열어줘”라고 요청하세요. |
+
+2026-12-16에 플러그인 게시와 기존 ChatGPT 웹 대화 두 곳의 최신 뷰어 표시를 확인했습니다. 새 사진 요청의 자동 호출과 iPad 앱의 복사·붙여넣기는 실사용 확인이 남아 있습니다.
 
 [뷰어 사용법과 배포 절차](apps/web/chatgpt/README.md) · [ChatGPT 작업 지침](apps/web/chatgpt/project-instructions.md) · [버전별 검증 기록](docs/IMPLEMENTATION_STATUS.md)
-
-2026-12-15 기준으로 운영 서버와 Chrome 모의 호스트에서 표시를 확인했습니다. 실제 iPad ChatGPT에서 도구가 자동으로 호출되고 다음 대화에 스케치가 전달되는지는 검증 중입니다.
 
 ## 기존 독립 웹앱
 
 스케치·사진·영상으로 **건축 스터디 모델을 생성·수정**하는 앱입니다. 모델 위에 바꿀 부분을 직접 그리고, 필요한 치수나 재질은 짧은 설명으로 덧붙일 수 있습니다.
-[운영 iPad 웹앱](https://corearc.kr/ideastage)은 Google 로그인 후 회사 API를 사용합니다. [배포 현황](docs/COREARC_DEPLOYMENT.md)과 [관리자 채팅 기록](docs/ADR/012-google-auth-chat-records.md)을 참고하세요.
+[운영 iPad 웹앱](https://corearc.kr/ideastage)의 [2026-12-10 배포 기록](docs/COREARC_DEPLOYMENT.md)에는 회사 Google 로그인과 [관리자 채팅 기록](docs/ADR/012-google-auth-chat-records.md)이 포함됩니다. 로그인 없는 접속 목표는 [ADR 011](docs/ADR/011-company-managed-ai.md)에 정리했습니다.
 GLB는 내부 뷰어와 버전 저장에 사용합니다. NURBS/Brep 자동 생성이나 스캔 재구성을 의미하지 않습니다.
 
 ## 현재 기능
