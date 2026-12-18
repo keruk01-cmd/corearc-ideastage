@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IDEASTAGE · Privacy notice | CoreARC</title>
+<style>
+body{margin:0 auto;padding:clamp(22px,6vw,70px) 22px 90px;max-width:720px;background:#fbfbf9;color:#192c30;font:17px/1.65 system-ui,sans-serif}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.15;letter-spacing:-.04em;margin:30px 0 10px}
+h2{font-size:22px;line-height:1.3;margin:2em 0 .6em}a{color:#075a55;text-underline-offset:3px}nav{display:flex;justify-content:space-between;font-weight:650}small{color:#506361}aside{padding:4px 20px;border-left:3px solid #187162;background:#eef4f1;margin:24px 0}footer{margin-top:48px;border-top:1px solid #ccd5d4;padding-top:22px}
+</style>
+<nav>CoreARC / IDEASTAGE <a href="#ko" lang="ko">한국어</a></nav>
+<main>
+<h1>IDEASTAGE privacy notice</h1>
+<small>ChatGPT plugin · 18 December 2026</small>
+<aside><p>Opening a model sends the complete 3DM to IDEASTAGE. An encrypted copy can remain on the server indefinitely, even after you delete the chat. Only use files you are allowed to send and store.</p></aside>
+<p>This notice supplements the <a href="/privacy">CoreARC privacy policy</a> for the IDEASTAGE plugin. CoreARC operates the viewer. The plugin requires no separate account. ChatGPT handles your conversation and reference images under your OpenAI account and workspace settings.</p>
+<h2>What happens when you open a model?</h2>
+<p>To display the model, the file tool receives a file identifier, a download URL and, when supplied, the filename and type. It retrieves the 3DM, which may contain names, layers, materials and embedded information. The plugin asks for the finished model, not the source photograph or your whole conversation. For small files without a reference, the alternative tool validates the file bytes and checksum and returns them to the viewer without creating a server archive.</p>
+<p>CoreARC uses Vercel for hosting and file delivery and Supabase for storage and processing. Requests expose network information such as IP address and browser details to the infrastructure serving them. The file tool can save an encrypted copy in private storage to reopen a card after its original URL expires. A temporary relay can retain a decryption key for up to 14 days. The long-term archive has no automatic expiry. Deleting a chat does not delete this archive. Keep card access keys private.</p>
+<p>The viewer may keep encrypted model data on the device. Clearing site data removes local copies and can also remove study controls. Withdraw from the study first if you wish to delete submitted samples. Saving a file or copying a screenshot uses your device. Pasting or sharing it sends the copy to the destination you select.</p>
+<h2>Who can use a share link?</h2>
+<p>Creating a link uploads a separate encrypted export. Anyone with the complete link can download it for seven days without signing in. Revoke the link in the same open viewer before reloading it. Access ends on expiry or revocation. Expired storage is cleaned up in batches as links are created. Revocation cannot recall downloaded files.</p>
+<h2>Optional sketch study</h2>
+<p>Participation is off by default. Accepting registers a random participant identifier for 30 days. Only the separate “Share current sketch lines” action sends the line image, time and random identifier for review by CoreARC study administrators. Do not draw sensitive information. The study does not receive the background model or chat. Use “Remove shared sketch” to remove the current sample or “Stop sharing &amp; delete samples” in Study settings to withdraw and remove the data for this key. Automatic cleanup runs within one hour after expiry.</p>
+<h2>Questions and requests</h2>
+<p>For access, correction or deletion requests, contact CoreARC at <a href="mailto:contact@corearc.kr">contact@corearc.kr</a>. Describe the feature and approximate date. Do not include signed URLs, keys or private files. Without an account or a matching identifier we may not be able to locate an encrypted copy.</p>
+<section lang="ko" id="ko">
+<h1>IDEASTAGE 개인정보 처리 안내</h1>
+<small>ChatGPT 플러그인 · 2026년 12월 18일</small>
+<aside><p>모델을 열면 3DM 전체가 IDEASTAGE로 전송됩니다. 암호화된 서버 사본은 채팅을 삭제해도 자동으로 만료되지 않습니다. 전송과 보관 권한이 있는 파일만 사용하세요.</p></aside>
+<p>이 안내는 코어아크의 <a href="/privacy">개인정보처리방침</a> 중 IDEASTAGE 플러그인에 해당하는 내용을 보충합니다. 별도 계정 없이 사용합니다. 대화와 참고 이미지는 이용 중인 OpenAI 계정 및 워크스페이스 설정에 따라 ChatGPT가 처리합니다.</p>
+<h2>파일 열기와 보관</h2>
+<p>파일 도구는 모델을 표시하기 위해 파일 ID와 다운로드 주소를 받고, 제공된 경우 파일명과 형식도 받습니다. 3DM 내부에는 이름, 레이어, 재질과 내장 정보가 포함될 수 있습니다. 도구가 요청하는 입력은 완성한 모델입니다. 원본 사진과 대화 전체는 요청하지 않습니다. 파일 참조가 없는 소형 파일은 별도 도구로 원본 바이트와 체크섬을 검증해 뷰어로 돌려주며 이 경로에서는 서버 보관본을 만들지 않습니다.</p>
+<p>호스팅과 중계에는 Vercel, 저장과 처리에는 Supabase를 사용합니다. 요청을 처리하는 인프라에는 IP 주소와 브라우저 정보 등이 전달됩니다. 주소가 만료된 뒤 카드를 다시 열 수 있도록 비공개 저장소에 원본을 암호화해 보관할 수 있습니다. 임시 중계용 복호화 키는 최장 14일간 유지될 수 있으며 장기 보관본에는 자동 삭제 기한이 없습니다. 카드 접근 키는 비공개로 관리하세요.</p>
+<p>기기에 암호화된 모델이 남을 수 있습니다. 사이트 데이터를 지우면 기기 사본과 연구 철회 수단이 함께 사라질 수 있으니 연구 자료 삭제를 원하면 먼저 철회하세요. 파일 저장과 화면 복사는 기기에서 진행하며 붙여넣거나 공유할 때 선택한 대상에 전달됩니다.</p>
+<h2>공유 링크</h2>
+<p>직접 링크를 만들면 암호화된 내보내기 사본이 별도로 올라갑니다. 전체 주소를 아는 사람은 로그인 없이 7일 동안 내려받을 수 있습니다. 새로고침 전에 같은 뷰어에서 링크를 해제할 수 있습니다. 만료 또는 해제 시 접근이 차단됩니다. 만료된 자료는 새 링크를 만들 때 순차 정리됩니다. 내려받은 파일은 회수할 수 없습니다.</p>
+<h2>선택형 스케치 연구</h2>
+<p>기본은 꺼짐입니다. 동의하면 임의 참여 번호가 30일간 등록됩니다. 별도로 “Share current sketch lines”를 눌러야 코어아크 연구 관리자가 검토할 수 있도록 선 이미지, 시각과 참여 번호가 전송됩니다. 선에 민감한 정보를 적지 마세요. 연구에는 배경 모델이나 채팅을 보내지 않습니다. “Remove shared sketch”로 해당 사례를 삭제하거나 Study settings의 “Stop sharing &amp; delete samples”로 동의를 철회하고 해당 키의 자료를 삭제할 수 있습니다. 만료 후 1시간 안에 자동 정리됩니다.</p>
+<h2>문의와 권리 행사</h2>
+<p>열람·정정·삭제 문의는 코어아크 <a href="mailto:contact@corearc.kr">contact@corearc.kr</a>로 사용 기능과 대략적인 시점을 알려 주세요. 서명된 주소, 접근 키, 비공개 파일은 보내지 마세요. 계정이나 일치하는 식별자가 없어 암호화된 사본을 찾기 어려울 수 있습니다.</p>
+</section>
+</main>
+<footer><a href="/#contact">Support</a> · <a href="/terms">Terms</a> · <a href="/ideastage/view">IDEASTAGE</a></footer>
+</html>

@@ -148,13 +148,40 @@ node apps/web/chatgpt/check.mjs
 
 `view-release.json`과 `viewer-runtime.js`에 CORS와 캐시 재검증 헤더를 유지한다. 배포 후 `node apps/web/chatgpt/verify-live.mjs`로 운영 파일, MCP 버전, 이전 주소와 새 카드의 동작을 검사한다. 파일을 바이트 단위로 비교하므로 배포한 ZIP을 그대로 사용한다.
 
-### 2. ChatGPT 등록과 게시
+### 2. ChatGPT 개인 플러그인 등록과 게시
 
 1. **설정 → 플러그인 → IDEASTAGE**에서 인증 없는 연결 주소가 `https://corearc.kr/api/ideastage-mcp`인지 확인한다. **도구 새로 고침**을 실행하고 완료 알림을 확인한다.
 2. 편집기에서 기존 앱 연결을 유지하고 `ideastage` 스킬의 본문을 작업 지침과 대조한다. 버전과 설명을 갱신하고 **저장 및 게시 → 게시**를 누른다.
 3. 게시 완료 후 플러그인 상세 화면을 다시 열어 **앱 1개, 스킬 1개, 게시 버전**을 확인한다. 사용자가 ZIP을 다시 설치할 필요는 없다.
 
-### 3. 사용자 화면 검증
+### 3. 공개 디렉터리 심사
+
+**재개 지점** — 개인 계정의 [OpenAI 조직 설정](https://platform.openai.com/settings/organization/general)에서 **BYX → Verifications → Individual** 상태부터 확인한다. 마지막 확인 당시 Persona 절차는 끝났고 OpenAI에는 `Identity in review`가 표시됐다. 검토 중에는 재인증을 시작하지 않는다.
+
+#### 제출 전 확인
+
+1. 승인 후 [제출 포털](https://platform.openai.com/plugins)에서 BYX 조직과 Default project, 인증된 개인 게시자 이름을 확인한다. 기존 로컬 초안의 `CoreARC`는 임시 표기다. 실제 인증 명의로 ZIP을 다시 만든다.
+2. [공개 스킬](directory-skill.md)과 [개인정보 처리 안내](https://corearc.kr/ideastage/privacy)를 운영 서버 동작과 대조한다. [시연 영상](https://corearc.kr/ideastage/ideastage-review.mp4)과 [검사용 3DM](https://corearc.kr/ideastage/pavilion.3dm)은 이미 운영 중이다.
+3. 저장소 루트에서 아래 명령을 실행한다. 새로 복제한 환경에서는 먼저 [빌드와 검증](#빌드와-검증)을 진행한다. 따옴표 안의 이름은 포털에 표시된 값으로 바꾼다.
+
+```sh
+python apps/web/chatgpt/review-package.py --developer "인증된 개인 게시자 이름"
+node apps/web/chatgpt/check-directory.mjs
+```
+
+4. [심사 사례](review-package.py)의 정상 요청 5건과 도구를 호출하지 않아야 하는 요청 3건을 실제 ChatGPT에서 확인한다. 자동 검사는 모의 호스트에서 동작하므로 실제 대화의 도구 선택은 별도로 기록한다.
+5. [공식 제출 절차](https://developers.openai.com/plugins/deploy/submission)에 따라 `output/ideastage-review/ideastage-directory-draft.zip`을 올린다. 동일한 플러그인이 이미 있으면 기존 항목을 사용한다. 포털에서 제공하는 도메인 확인 절차를 진행하고 `https://corearc.kr/api/ideastage-mcp`에 인증 없이 연결한다. 메타데이터·스킬·도구 검사 결과와 심사 정보를 확인하고 제출 후 접수 상태를 [검증 기록](../../../docs/IMPLEMENTATION_STATUS.md)에 남긴다. 승인 후 공개는 별도 단계다.
+
+#### 자료를 갱신할 때
+
+- 새 영상이 필요하면 FFmpeg를 PATH 또는 `FFMPEG` 환경 변수로 지정하고 `node apps/web/chatgpt/record-review.mjs`를 실행한다. 운영 바이트 도구와 모의 호스트에서 합성 예제만 사용한다. `output/ideastage-review/`에 생성된 영상과 3DM을 함께 검토한 뒤 호스트의 `ideastage/`에 반영한다.
+- [개인정보 처리 안내 원본](privacy.html)을 수정하면 호스트의 `ideastage/privacy.html`에 반영한다. 이 저장소의 Git 푸시와 운영 호스트 배포는 별개다.
+
+#### THE SYSTEM LAB 사내 배포
+
+회사 워크스페이스에서 플러그인 업로드 권한이 있는 계정으로 진행한다. 사내용 파일은 `apps/web/chatgpt/dist/ideastage/ideastage.zip`이다. 업로드 후 사내 디렉터리에서 IDEASTAGE와 포함된 앱·스킬이 멤버에게 표시되는지 확인한다.
+
+### 4. 사용자 화면 검증
 
 - 이전 대화를 열어 모델, 버전 번호, 캡처, 카메라 메뉴와 지우개 크기 조절을 확인한다.
 - 새 사진 요청은 별도로 검사한다. 뷰어를 열어 달라는 추가 요청 없이 첫 답변에 완성 파일과 카드가 함께 표시되는지 확인한다.

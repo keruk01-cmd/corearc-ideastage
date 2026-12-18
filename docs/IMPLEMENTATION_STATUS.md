@@ -4,6 +4,23 @@
 
 ## ChatGPT 플러그인 현황
 
+### 2026-12-18 IDEASTAGE 1.17.0 공개 심사 준비
+
+**심사 미접수.** 다음 작업은 [개인 개발자 승인 상태와 제출 명의 확인](../apps/web/chatgpt/README.md#3-공개-디렉터리-심사)부터 시작한다.
+
+| 구분 | 마지막 확인 결과 | 남은 작업 |
+| --- | --- | --- |
+| 개인 개발자 인증 | Persona 절차 완료. OpenAI Platform의 BYX 조직은 `Identity in review` 표시 | 승인 상태와 실제 개인 게시자 이름 확인 |
+| 공개 디렉터리 | 로컬 ZIP 초안 생성. 포털에서 초안 생성과 업로드 차단 | 실제 명의로 재생성, ChatGPT 실사용 검증, 업로드, 도메인 확인, 자동 검사와 심사 제출 |
+| THE SYSTEM LAB | 회사 계정에 `Workspace plugin upload permission required` 표시 | 권한 있는 계정으로 사내 패키지 업로드 및 멤버 접근 확인 |
+
+[호스트 변경 469ee6e](https://github.com/keruk01-cmd/corearc_web/commit/469ee6e)를 배포했다. 파일을 보관할 수 있는 `review_file`은 쓰기, 서버 보관본을 만들지 않는 `review_3dm_bytes`는 읽기로 구분했다. 도구 설명에 암호화 사본이 채팅 삭제 후에도 자동 만료되지 않는다는 점을 명시했다. 위젯 도메인은 `https://corearc.kr`이다. 기존 PWA, 뷰어 빌드와 설치 ZIP은 유지했다.
+
+- `build.mjs` 후 `check.mjs`와 운영 `verify-live.mjs`가 통과했다. 진단 보관본 조회, 모의 호스트의 뷰어와 스케치, 원본과 일치하는 내보내기, 기존 진입점을 확인했다.
+- [시연 영상](https://corearc.kr/ideastage/ideastage-review.mp4)은 `record-review.mjs`로 운영 MCP의 바이트 도구와 실제 뷰어를 모의 호스트에서 녹화했다. [검사용 3DM](https://corearc.kr/ideastage/pavilion.3dm)은 합성 예제다. 운영 영상과 예제 모두 로컬 파일과 일치했다. Rhino 8 보관 버전 80과 유효한 NURBS 35개를 재확인했다. [한영 개인정보 처리 안내](https://corearc.kr/ideastage/privacy) 본문은 운영에서 확인했고 이메일 주소는 CDN이 치환한다.
+- `review-package.py --developer CoreARC`로 별도 디렉터리 ZIP 초안을 생성하고 구성 파일 4개와 정상 5건, 부정 3건의 형식을 검사했다. 게시자 표기는 인증 완료 후 실제 명의와 대조해야 한다. 8개 프롬프트를 실제 ChatGPT에서 모두 실행한 결과는 없다. 실제 iPad 확인도 별도다.
+- 공개 디렉터리용 `directory-skill.md`는 파일 전송·보관을 원하지 않는 요청과 설명만 원하는 요청을 구분한다. 워크스페이스용 ZIP은 유지했다. `node apps/web/chatgpt/check-directory.mjs`로 공개 주소 6개, 운영 뷰어와 검사용 3DM을 확인했다. 모의 채팅 호스트와 모의 파일 참조로 열기·회전, 동일 원본 재조회와 투영 전환, 재질 변경·복원, 스케치와 취소, 파일 저장·재검증 5건이 통과했다. ChatGPT의 실제 도구 선택은 검증하지 않았다.
+
 ### 2026-12-16 IDEASTAGE 1.17.0 채팅 뷰어 갱신과 모델 완성 후 표시
 
 1.16.0 게시 당시 클라우드 편집기에 스킬이 없었다. 1.17.0에서 사진·스케치 모델링 후 같은 답변에 뷰어를 열고 이전 모델은 원본으로 다시 열도록 스킬을 등록했다.
